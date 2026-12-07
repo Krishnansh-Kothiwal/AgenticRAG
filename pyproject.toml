@@ -13,6 +13,7 @@ dependencies = [
   "torch>=2.5,<3",
   "nest-asyncio>=1.6,<2",
   "socksio>=1,<2",
+  "streamlit>=1.40,<2",
 ]
 
 [dependency-groups]
