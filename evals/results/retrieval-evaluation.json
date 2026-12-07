@@ -1,0 +1,1586 @@
+{
+  "dataset": "evals/questions.jsonl",
+  "questions": 21,
+  "notes": [
+    "Tiny synthetic corpus; results do not establish production quality.",
+    "Keyword coverage is lexical matching, not factual correctness.",
+    "Full and rerank have identical one-shot retrieval metrics; only --answers measures planning/correction.",
+    "The grep baseline shares final verification for a fairer retrieval-strategy comparison."
+  ],
+  "summary": {
+    "dense": {
+      "mrr@6": 0.7101851851851851,
+      "novel_document_ndcg@6": 0.624670941463162,
+      "required_span_recall@6": 0.8611111111111112,
+      "retrieval_seconds": 0.008651456333349674
+    },
+    "bm25": {
+      "mrr@6": 0.6759259259259259,
+      "novel_document_ndcg@6": 0.6145336839802695,
+      "required_span_recall@6": 0.8611111111111112,
+      "retrieval_seconds": 0.00036626161905977436
+    },
+    "hybrid": {
+      "mrr@6": 0.7638888888888888,
+      "novel_document_ndcg@6": 0.7080042747964953,
+      "required_span_recall@6": 0.9166666666666666,
+      "retrieval_seconds": 0.008937741523866515
+    },
+    "rerank": {
+      "mrr@6": 0.8703703703703703,
+      "novel_document_ndcg@6": 0.7903496880850509,
+      "required_span_recall@6": 0.9444444444444444,
+      "retrieval_seconds": 0.436247522666701
+    }
+  },
+  "records": [
+    {
+      "id": "deploy-time",
+      "mode": "dense",
+      "question": "When does the nightly heavy-deploy job start?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 0.5,
+        "novel_document_ndcg@6": 0.6309297535714575
+      },
+      "retrieved_ids": [
+        "dc5a5fdc95c007eaaf3fda4207469aab6f14fcf6059a87f74b53dcd71158c559",
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3",
+        "0f03cdc5e328dfea73632e56e2ae5b6addf7399eac91d307f35a2481f129c50a",
+        "4273c6eafd6a9d7871115061f030b6631742bd34123940b98fd3e6a024a32d2e",
+        "88e0a2ffca9ebffe7bfb34e05aafaf23ca00b47e412cbab724318cdffd2841fd",
+        "6ddbe5a5efe4c56af311219d929c979ed92b4246deef2bc3a14d93ea15230714"
+      ],
+      "retrieval_seconds": 0.021367383999859157
+    },
+    {
+      "id": "deploy-reason",
+      "mode": "dense",
+      "question": "Why does the nightly deploy run at 03:47 UTC?",
+      "retrieval": {
+        "required_span_recall@6": 0.5,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 0.6131471927654584
+      },
+      "retrieved_ids": [
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3",
+        "dc5a5fdc95c007eaaf3fda4207469aab6f14fcf6059a87f74b53dcd71158c559",
+        "4273c6eafd6a9d7871115061f030b6631742bd34123940b98fd3e6a024a32d2e",
+        "b39e6e1c69f996374bbac790fa27e2f9c068417ca28c96cd6390aca5b5affd90",
+        "6ddbe5a5efe4c56af311219d929c979ed92b4246deef2bc3a14d93ea15230714",
+        "2322244b16015bae4924791c8262c69a36920f8c0028c9d0b63518345c2c2a50"
+      ],
+      "retrieval_seconds": 0.008350584000027084
+    },
+    {
+      "id": "billing-pool",
+      "mode": "dense",
+      "question": "How many database connections may each billing replica hold?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 0.25,
+        "novel_document_ndcg@6": 0.0
+      },
+      "retrieved_ids": [
+        "84dc25d30c258045755740affbddcc1d32c4cb831752447350c0ffc9b60f2a34",
+        "98c0469e37c26fcc83f9b4edfbe738ea8608312b568aad0b484e03f6e61896c9",
+        "d140158a57e2d32d788bb6ff7fb401be3a0007d7f3951f4222749d48386d67ee",
+        "e308220363ece1693f87eff8735d6ccc3a9f0d8c1cf66a85be8c64def741fc59",
+        "4a2d8b9f25496b2fb12176fadf2a963a7202e5293fc7dc45a7478e808428ead0",
+        "442ff2073617bb94458a2cbbafa3621808f242c3d110abbd0b346203ede8ad19"
+      ],
+      "retrieval_seconds": 0.006825470999956451
+    },
+    {
+      "id": "pool-ceiling",
+      "mode": "dense",
+      "question": "What is the total application connection ceiling?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "84dc25d30c258045755740affbddcc1d32c4cb831752447350c0ffc9b60f2a34",
+        "397420b62a3f7b598504faae9ec977819203afecfa8e716f8194323e08e6a041",
+        "4a2d8b9f25496b2fb12176fadf2a963a7202e5293fc7dc45a7478e808428ead0",
+        "e308220363ece1693f87eff8735d6ccc3a9f0d8c1cf66a85be8c64def741fc59",
+        "98c0469e37c26fcc83f9b4edfbe738ea8608312b568aad0b484e03f6e61896c9",
+        "b5ff7c1c36173d5150b1cb724e9ba39136d1725dba945f034840e07769ac8169"
+      ],
+      "retrieval_seconds": 0.006697919000089314
+    },
+    {
+      "id": "pool-percent",
+      "mode": "dense",
+      "question": "Which service has the largest total connection allocation and what percentage of the 200 ceiling is it?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "84dc25d30c258045755740affbddcc1d32c4cb831752447350c0ffc9b60f2a34",
+        "4a2d8b9f25496b2fb12176fadf2a963a7202e5293fc7dc45a7478e808428ead0",
+        "98c0469e37c26fcc83f9b4edfbe738ea8608312b568aad0b484e03f6e61896c9",
+        "442ff2073617bb94458a2cbbafa3621808f242c3d110abbd0b346203ede8ad19",
+        "d140158a57e2d32d788bb6ff7fb401be3a0007d7f3951f4222749d48386d67ee",
+        "397420b62a3f7b598504faae9ec977819203afecfa8e716f8194323e08e6a041"
+      ],
+      "retrieval_seconds": 0.008786786999962715
+    },
+    {
+      "id": "vector-migration",
+      "mode": "dense",
+      "question": "Why did the company move from Pinecone to LanceDB?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 0.2,
+        "novel_document_ndcg@6": 0.0
+      },
+      "retrieved_ids": [
+        "2959f3b1b8dc7b3d256102d92d99a17fe0d4c188b01260214a9d0a1d65130078",
+        "eafce01b7334cf622d09c37f5f96a6f69a8e889138b8d725b8d0647e2da8ca3d",
+        "cfd91fd9e1f6ab84eb66018fb7059dfcda4178ddaf4c5e6c0b6f86e4f54d27b2",
+        "43260d5c0693f6dff33071f8852915a567abdcae0e45634cc9780e0ae0721224",
+        "6e4d970c76cebcb347589c8b6b99ab30c02afe61575e81ddbd2411df7c47b8b4",
+        "ea821022a9a3e6d2aeeba74e57532e73fd521374d639300a22d985b5ff58b6ad"
+      ],
+      "retrieval_seconds": 0.007002005000003919
+    },
+    {
+      "id": "refund-small",
+      "mode": "dense",
+      "question": "Can support issue a $42 refund without engineering?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "fd1e8b1aa7543140ab347f832b48b76aa250c0afb57497b491086385e3d52b55",
+        "f6a2316a5f134310d362e2bf04f0f9f9f715beae4ee44d360602585b5d7fc8e3",
+        "bbed1cce548275e38f8d8ea3d01218bb1d89f336ab887244e5bfd4347c0e5a98",
+        "e308220363ece1693f87eff8735d6ccc3a9f0d8c1cf66a85be8c64def741fc59",
+        "42287ced7d21b8c73d04d3216b278c6fbe5a931459dc30feee83b889bd8d616b",
+        "e356e8d2d1de4d0cd038f693e93b13ffb08d1b11e618402bf677f33fe78dd7e6"
+      ],
+      "retrieval_seconds": 0.006692371000099229
+    },
+    {
+      "id": "refund-exact-boundary",
+      "mode": "dense",
+      "question": "Who can authorize a refund of exactly $50?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "fd1e8b1aa7543140ab347f832b48b76aa250c0afb57497b491086385e3d52b55",
+        "42287ced7d21b8c73d04d3216b278c6fbe5a931459dc30feee83b889bd8d616b",
+        "f6a2316a5f134310d362e2bf04f0f9f9f715beae4ee44d360602585b5d7fc8e3",
+        "9e96998b1072d9941e854910ebc611c09e2b4f7f52ee96eca7d1ea20fda18011",
+        "7204babbe0989fd97dd5b957dae799a8ac65750398be5e131d0ce6ba954d852f",
+        "e308220363ece1693f87eff8735d6ccc3a9f0d8c1cf66a85be8c64def741fc59"
+      ],
+      "retrieval_seconds": 0.006106623999812655
+    },
+    {
+      "id": "webhook-errors",
+      "mode": "dense",
+      "question": "What should we inspect when stripe_webhook_5xx_rate exceeds 1%?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "0858fffbe837b5c27810a8bd25cfad352b547dbdc631989e60165e329780a6a8",
+        "d140158a57e2d32d788bb6ff7fb401be3a0007d7f3951f4222749d48386d67ee",
+        "7204babbe0989fd97dd5b957dae799a8ac65750398be5e131d0ce6ba954d852f",
+        "f6a2316a5f134310d362e2bf04f0f9f9f715beae4ee44d360602585b5d7fc8e3",
+        "e356e8d2d1de4d0cd038f693e93b13ffb08d1b11e618402bf677f33fe78dd7e6",
+        "4a2d8b9f25496b2fb12176fadf2a963a7202e5293fc7dc45a7478e808428ead0"
+      ],
+      "retrieval_seconds": 0.010889636000001701
+    },
+    {
+      "id": "dunning-fallback",
+      "mode": "dense",
+      "question": "What fallback handles failed dunning emails and how is it configured?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "378dff81c2c0f89c9d7bd43aa6e490994bda4817366444f7ea4f71e47b218da8",
+        "155c7a00f7b14828d30d70675a97348cc4990257043b05190c178067279eb868",
+        "230a00e1659c40941890251cc60ade9cd5d37c556ca355e842273c0b20792c2c",
+        "88334cb421bb458cf05010e91abfed072800c6b008cc5b284a7f679c5ec9bf32",
+        "4a2d8b9f25496b2fb12176fadf2a963a7202e5293fc7dc45a7478e808428ead0",
+        "bdfd469d29e3baa7d15239cc1ac22bd04c7cb0664f0f115d8e6d67fc30c0f5a0"
+      ],
+      "retrieval_seconds": 0.006994092000013552
+    },
+    {
+      "id": "etl-failure",
+      "mode": "dense",
+      "question": "What should happen to nightly deploy if re-running nightly ETL fails?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 0.5,
+        "novel_document_ndcg@6": 0.0
+      },
+      "retrieved_ids": [
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3",
+        "88e0a2ffca9ebffe7bfb34e05aafaf23ca00b47e412cbab724318cdffd2841fd",
+        "6ddbe5a5efe4c56af311219d929c979ed92b4246deef2bc3a14d93ea15230714",
+        "dc5a5fdc95c007eaaf3fda4207469aab6f14fcf6059a87f74b53dcd71158c559",
+        "057433d935af9543cff5e198057eaa986e1f090c788784188b616dcf96e4bae0",
+        "2322244b16015bae4924791c8262c69a36920f8c0028c9d0b63518345c2c2a50"
+      ],
+      "retrieval_seconds": 0.007132139000077586
+    },
+    {
+      "id": "security-rotation",
+      "mode": "dense",
+      "question": "How often should broad-scope service tokens rotate?",
+      "retrieval": {
+        "required_span_recall@6": 0.0,
+        "mrr@6": 0,
+        "novel_document_ndcg@6": 0.0
+      },
+      "retrieved_ids": [
+        "4a2d8b9f25496b2fb12176fadf2a963a7202e5293fc7dc45a7478e808428ead0",
+        "84dc25d30c258045755740affbddcc1d32c4cb831752447350c0ffc9b60f2a34",
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3",
+        "e770e5d33b115388c543c79f80e493992c2cd1dd26268b6b04db575638d62959",
+        "985ec1b8d7b6a47b9858cba0f719e7826c5823b525fd4ef0c82662483c0b5b3c",
+        "361b813d5a20d65f282dd545d1407e434141b90dd5d25b81c555dff358c52f8a"
+      ],
+      "retrieval_seconds": 0.009181678000004467
+    },
+    {
+      "id": "hardware-2fa",
+      "mode": "dense",
+      "question": "Is TOTP alone sufficient for engineering staff?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "4ea1e3f6fe399158111c9ac95c71fd4483acb740350540b45c23b0661475298b",
+        "bbed1cce548275e38f8d8ea3d01218bb1d89f336ab887244e5bfd4347c0e5a98",
+        "4a2d8b9f25496b2fb12176fadf2a963a7202e5293fc7dc45a7478e808428ead0",
+        "1348c4d757e250c31b31eb75e4daee482714ae92901f9fc091a2a7e4438ec0b2",
+        "950e51b8cfb76de06c61f8c6581c0ba63424bfc7a6b6f353fa6e1c9a45120714",
+        "c8a5529273777e3e93a26604f7ffca36726c52ac4f8c943f304f77ab90434f68"
+      ],
+      "retrieval_seconds": 0.006813853000039671
+    },
+    {
+      "id": "export-delay",
+      "mode": "dense",
+      "question": "A customer's export is missing after 75 minutes. What should support do?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "4f0b787e121071b1b2310274469e7eb9e914bd0634a5588873e27a4e51351c62",
+        "155c7a00f7b14828d30d70675a97348cc4990257043b05190c178067279eb868",
+        "230a00e1659c40941890251cc60ade9cd5d37c556ca355e842273c0b20792c2c",
+        "21dcbae7341ac27e4c7a8ad0c6cd4b0cc927d4b6cd71577bcdb55ab88a7e78a5",
+        "057433d935af9543cff5e198057eaa986e1f090c788784188b616dcf96e4bae0",
+        "bbed1cce548275e38f8d8ea3d01218bb1d89f336ab887244e5bfd4347c0e5a98"
+      ],
+      "retrieval_seconds": 0.018631308000067293
+    },
+    {
+      "id": "p0-response",
+      "mode": "dense",
+      "question": "What is the first-response target when a customer cannot access their account?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "155c7a00f7b14828d30d70675a97348cc4990257043b05190c178067279eb868",
+        "9e96998b1072d9941e854910ebc611c09e2b4f7f52ee96eca7d1ea20fda18011",
+        "230a00e1659c40941890251cc60ade9cd5d37c556ca355e842273c0b20792c2c",
+        "e28e5c86e3216f6ea6df97502f2035d85abfb7abd1400c604b5bc3e1d7ef7465",
+        "4a2d8b9f25496b2fb12176fadf2a963a7202e5293fc7dc45a7478e808428ead0",
+        "fd1e8b1aa7543140ab347f832b48b76aa250c0afb57497b491086385e3d52b55"
+      ],
+      "retrieval_seconds": 0.007010127000057764
+    },
+    {
+      "id": "onboarding-review",
+      "mode": "dense",
+      "question": "How many reviewers are required for a new engineer's first billing code change?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "f02c8d90fbcfc58fb75a7b9736c5884e1a9b2f57b61cbabf4770afe6d24e963b",
+        "1348c4d757e250c31b31eb75e4daee482714ae92901f9fc091a2a7e4438ec0b2",
+        "e356e8d2d1de4d0cd038f693e93b13ffb08d1b11e618402bf677f33fe78dd7e6",
+        "8c4f8d6f7119a9f0e85a9c36a910fa0d063c84afa5f5938ef5226a1ca6d8ffc6",
+        "d140158a57e2d32d788bb6ff7fb401be3a0007d7f3951f4222749d48386d67ee",
+        "e308220363ece1693f87eff8735d6ccc3a9f0d8c1cf66a85be8c64def741fc59"
+      ],
+      "retrieval_seconds": 0.0072053089998007636
+    },
+    {
+      "id": "etl-conflict",
+      "mode": "dense",
+      "question": "Are the European ETL runtimes consistent between the incident report and pipeline documentation?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 0.3333333333333333,
+        "novel_document_ndcg@6": 0.0
+      },
+      "retrieved_ids": [
+        "c627cc3cb00613e7acb653b45bc3fdb58eff88d3e958a32a636c07133955ba0d",
+        "057433d935af9543cff5e198057eaa986e1f090c788784188b616dcf96e4bae0",
+        "6ddbe5a5efe4c56af311219d929c979ed92b4246deef2bc3a14d93ea15230714",
+        "21dcbae7341ac27e4c7a8ad0c6cd4b0cc927d4b6cd71577bcdb55ab88a7e78a5",
+        "a000546a00391ef7e18d7f3e1f73bfe62a25388d7d1f21be67c5e7ba060383db",
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3"
+      ],
+      "retrieval_seconds": 0.008058786999981749
+    },
+    {
+      "id": "incident-date",
+      "mode": "dense",
+      "question": "On what date was the deploy/ETL collision detected?",
+      "retrieval": {
+        "required_span_recall@6": 0.0,
+        "mrr@6": 0,
+        "novel_document_ndcg@6": 0.0
+      },
+      "retrieved_ids": [
+        "c627cc3cb00613e7acb653b45bc3fdb58eff88d3e958a32a636c07133955ba0d",
+        "2322244b16015bae4924791c8262c69a36920f8c0028c9d0b63518345c2c2a50",
+        "f543186c59d80156ec74c97de1b919ec4bb76e163ef86360ee89b18893e6908b",
+        "6ddbe5a5efe4c56af311219d929c979ed92b4246deef2bc3a14d93ea15230714",
+        "b39e6e1c69f996374bbac790fa27e2f9c068417ca28c96cd6390aca5b5affd90",
+        "21dcbae7341ac27e4c7a8ad0c6cd4b0cc927d4b6cd71577bcdb55ab88a7e78a5"
+      ],
+      "retrieval_seconds": 0.006915715000104683
+    },
+    {
+      "id": "unknown-revenue",
+      "mode": "dense",
+      "question": "What was Nimbus Labs' revenue in 2025?",
+      "retrieval": null,
+      "retrieved_ids": [
+        "c8a5529273777e3e93a26604f7ffca36726c52ac4f8c943f304f77ab90434f68",
+        "eafce01b7334cf622d09c37f5f96a6f69a8e889138b8d725b8d0647e2da8ca3d",
+        "7204babbe0989fd97dd5b957dae799a8ac65750398be5e131d0ce6ba954d852f",
+        "6e4d970c76cebcb347589c8b6b99ab30c02afe61575e81ddbd2411df7c47b8b4",
+        "209546663bf99c95618bd43258d4d68deb2fe45a804209c4282f364406f278ba",
+        "53c7ddcd68aa94df1b7fb7382e057722eec4169fc6f9c3524d59ee8e91925082"
+      ],
+      "retrieval_seconds": 0.006705521000185399
+    },
+    {
+      "id": "unknown-founder",
+      "mode": "dense",
+      "question": "What is the founder's personal mobile number?",
+      "retrieval": null,
+      "retrieved_ids": [
+        "985ec1b8d7b6a47b9858cba0f719e7826c5823b525fd4ef0c82662483c0b5b3c",
+        "e28e5c86e3216f6ea6df97502f2035d85abfb7abd1400c604b5bc3e1d7ef7465",
+        "42287ced7d21b8c73d04d3216b278c6fbe5a931459dc30feee83b889bd8d616b",
+        "bdfd469d29e3baa7d15239cc1ac22bd04c7cb0664f0f115d8e6d67fc30c0f5a0",
+        "78ed13353d56b3b1cc83807b403698b3864850f1e814227f86e5140ae23ccdac",
+        "9e96998b1072d9941e854910ebc611c09e2b4f7f52ee96eca7d1ea20fda18011"
+      ],
+      "retrieval_seconds": 0.007031429000107892
+    },
+    {
+      "id": "unknown-recovery",
+      "mode": "dense",
+      "question": "What is the documented recovery-time objective in minutes?",
+      "retrieval": null,
+      "retrieved_ids": [
+        "b39e6e1c69f996374bbac790fa27e2f9c068417ca28c96cd6390aca5b5affd90",
+        "209546663bf99c95618bd43258d4d68deb2fe45a804209c4282f364406f278ba",
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3",
+        "21dcbae7341ac27e4c7a8ad0c6cd4b0cc927d4b6cd71577bcdb55ab88a7e78a5",
+        "155c7a00f7b14828d30d70675a97348cc4990257043b05190c178067279eb868",
+        "4f0b787e121071b1b2310274469e7eb9e914bd0634a5588873e27a4e51351c62"
+      ],
+      "retrieval_seconds": 0.007281844000090132
+    },
+    {
+      "id": "deploy-time",
+      "mode": "bm25",
+      "question": "When does the nightly heavy-deploy job start?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 0.5,
+        "novel_document_ndcg@6": 0.6309297535714575
+      },
+      "retrieved_ids": [
+        "dc5a5fdc95c007eaaf3fda4207469aab6f14fcf6059a87f74b53dcd71158c559",
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3",
+        "057433d935af9543cff5e198057eaa986e1f090c788784188b616dcf96e4bae0",
+        "6ddbe5a5efe4c56af311219d929c979ed92b4246deef2bc3a14d93ea15230714",
+        "0f03cdc5e328dfea73632e56e2ae5b6addf7399eac91d307f35a2481f129c50a",
+        "88e0a2ffca9ebffe7bfb34e05aafaf23ca00b47e412cbab724318cdffd2841fd"
+      ],
+      "retrieval_seconds": 0.0005815810000058264
+    },
+    {
+      "id": "deploy-reason",
+      "mode": "bm25",
+      "question": "Why does the nightly deploy run at 03:47 UTC?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 0.5,
+        "novel_document_ndcg@6": 0.38685280723454163
+      },
+      "retrieved_ids": [
+        "88e0a2ffca9ebffe7bfb34e05aafaf23ca00b47e412cbab724318cdffd2841fd",
+        "057433d935af9543cff5e198057eaa986e1f090c788784188b616dcf96e4bae0",
+        "6ddbe5a5efe4c56af311219d929c979ed92b4246deef2bc3a14d93ea15230714",
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3",
+        "21dcbae7341ac27e4c7a8ad0c6cd4b0cc927d4b6cd71577bcdb55ab88a7e78a5",
+        "330ebafe6b2cc5ae2cef8ee13dd8886ea79ccf479b9fa39e29a23c62fafae802"
+      ],
+      "retrieval_seconds": 0.00040974300009111175
+    },
+    {
+      "id": "billing-pool",
+      "mode": "bm25",
+      "question": "How many database connections may each billing replica hold?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 0.25,
+        "novel_document_ndcg@6": 0.43067655807339306
+      },
+      "retrieved_ids": [
+        "84dc25d30c258045755740affbddcc1d32c4cb831752447350c0ffc9b60f2a34",
+        "98c0469e37c26fcc83f9b4edfbe738ea8608312b568aad0b484e03f6e61896c9",
+        "442ff2073617bb94458a2cbbafa3621808f242c3d110abbd0b346203ede8ad19",
+        "e308220363ece1693f87eff8735d6ccc3a9f0d8c1cf66a85be8c64def741fc59",
+        "e28e5c86e3216f6ea6df97502f2035d85abfb7abd1400c604b5bc3e1d7ef7465",
+        "4f0b787e121071b1b2310274469e7eb9e914bd0634a5588873e27a4e51351c62"
+      ],
+      "retrieval_seconds": 0.0003887119999035349
+    },
+    {
+      "id": "pool-ceiling",
+      "mode": "bm25",
+      "question": "What is the total application connection ceiling?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 0.25,
+        "novel_document_ndcg@6": 0.0
+      },
+      "retrieved_ids": [
+        "98c0469e37c26fcc83f9b4edfbe738ea8608312b568aad0b484e03f6e61896c9",
+        "397420b62a3f7b598504faae9ec977819203afecfa8e716f8194323e08e6a041",
+        "4a2d8b9f25496b2fb12176fadf2a963a7202e5293fc7dc45a7478e808428ead0",
+        "84dc25d30c258045755740affbddcc1d32c4cb831752447350c0ffc9b60f2a34",
+        "e308220363ece1693f87eff8735d6ccc3a9f0d8c1cf66a85be8c64def741fc59",
+        "bbed1cce548275e38f8d8ea3d01218bb1d89f336ab887244e5bfd4347c0e5a98"
+      ],
+      "retrieval_seconds": 0.00031427999988409283
+    },
+    {
+      "id": "pool-percent",
+      "mode": "bm25",
+      "question": "Which service has the largest total connection allocation and what percentage of the 200 ceiling is it?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "84dc25d30c258045755740affbddcc1d32c4cb831752447350c0ffc9b60f2a34",
+        "397420b62a3f7b598504faae9ec977819203afecfa8e716f8194323e08e6a041",
+        "e308220363ece1693f87eff8735d6ccc3a9f0d8c1cf66a85be8c64def741fc59",
+        "4a2d8b9f25496b2fb12176fadf2a963a7202e5293fc7dc45a7478e808428ead0",
+        "e28e5c86e3216f6ea6df97502f2035d85abfb7abd1400c604b5bc3e1d7ef7465",
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3"
+      ],
+      "retrieval_seconds": 0.0005640150000090216
+    },
+    {
+      "id": "vector-migration",
+      "mode": "bm25",
+      "question": "Why did the company move from Pinecone to LanceDB?",
+      "retrieval": {
+        "required_span_recall@6": 0.0,
+        "mrr@6": 0,
+        "novel_document_ndcg@6": 0.0
+      },
+      "retrieved_ids": [
+        "2959f3b1b8dc7b3d256102d92d99a17fe0d4c188b01260214a9d0a1d65130078",
+        "43260d5c0693f6dff33071f8852915a567abdcae0e45634cc9780e0ae0721224",
+        "ea821022a9a3e6d2aeeba74e57532e73fd521374d639300a22d985b5ff58b6ad",
+        "eafce01b7334cf622d09c37f5f96a6f69a8e889138b8d725b8d0647e2da8ca3d",
+        "cfd91fd9e1f6ab84eb66018fb7059dfcda4178ddaf4c5e6c0b6f86e4f54d27b2",
+        "330ebafe6b2cc5ae2cef8ee13dd8886ea79ccf479b9fa39e29a23c62fafae802"
+      ],
+      "retrieval_seconds": 0.00035961900016445725
+    },
+    {
+      "id": "refund-small",
+      "mode": "bm25",
+      "question": "Can support issue a $42 refund without engineering?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "fd1e8b1aa7543140ab347f832b48b76aa250c0afb57497b491086385e3d52b55",
+        "e356e8d2d1de4d0cd038f693e93b13ffb08d1b11e618402bf677f33fe78dd7e6",
+        "bbed1cce548275e38f8d8ea3d01218bb1d89f336ab887244e5bfd4347c0e5a98",
+        "f6a2316a5f134310d362e2bf04f0f9f9f715beae4ee44d360602585b5d7fc8e3",
+        "230a00e1659c40941890251cc60ade9cd5d37c556ca355e842273c0b20792c2c",
+        "7204babbe0989fd97dd5b957dae799a8ac65750398be5e131d0ce6ba954d852f"
+      ],
+      "retrieval_seconds": 0.0003244550000545132
+    },
+    {
+      "id": "refund-exact-boundary",
+      "mode": "bm25",
+      "question": "Who can authorize a refund of exactly $50?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "fd1e8b1aa7543140ab347f832b48b76aa250c0afb57497b491086385e3d52b55",
+        "7204babbe0989fd97dd5b957dae799a8ac65750398be5e131d0ce6ba954d852f",
+        "76981aa054c649a2fe617fab9f0b5a33d95d165d647002e84eb8195eae15b847",
+        "e356e8d2d1de4d0cd038f693e93b13ffb08d1b11e618402bf677f33fe78dd7e6",
+        "53c7ddcd68aa94df1b7fb7382e057722eec4169fc6f9c3524d59ee8e91925082",
+        "f543186c59d80156ec74c97de1b919ec4bb76e163ef86360ee89b18893e6908b"
+      ],
+      "retrieval_seconds": 0.00033888799998749164
+    },
+    {
+      "id": "webhook-errors",
+      "mode": "bm25",
+      "question": "What should we inspect when stripe_webhook_5xx_rate exceeds 1%?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "0858fffbe837b5c27810a8bd25cfad352b547dbdc631989e60165e329780a6a8",
+        "8c4f8d6f7119a9f0e85a9c36a910fa0d063c84afa5f5938ef5226a1ca6d8ffc6",
+        "88334cb421bb458cf05010e91abfed072800c6b008cc5b284a7f679c5ec9bf32",
+        "d140158a57e2d32d788bb6ff7fb401be3a0007d7f3951f4222749d48386d67ee",
+        "16cce6b14936665e85197dbdd8e45e0f4f91f27ea0f9845944d350e6738a06c4",
+        "6e4d970c76cebcb347589c8b6b99ab30c02afe61575e81ddbd2411df7c47b8b4"
+      ],
+      "retrieval_seconds": 0.0003836549999505223
+    },
+    {
+      "id": "dunning-fallback",
+      "mode": "bm25",
+      "question": "What fallback handles failed dunning emails and how is it configured?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "378dff81c2c0f89c9d7bd43aa6e490994bda4817366444f7ea4f71e47b218da8",
+        "e28e5c86e3216f6ea6df97502f2035d85abfb7abd1400c604b5bc3e1d7ef7465",
+        "c8a5529273777e3e93a26604f7ffca36726c52ac4f8c943f304f77ab90434f68",
+        "bbed1cce548275e38f8d8ea3d01218bb1d89f336ab887244e5bfd4347c0e5a98",
+        "98c0469e37c26fcc83f9b4edfbe738ea8608312b568aad0b484e03f6e61896c9",
+        "88334cb421bb458cf05010e91abfed072800c6b008cc5b284a7f679c5ec9bf32"
+      ],
+      "retrieval_seconds": 0.0003993179998360574
+    },
+    {
+      "id": "etl-failure",
+      "mode": "bm25",
+      "question": "What should happen to nightly deploy if re-running nightly ETL fails?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "88e0a2ffca9ebffe7bfb34e05aafaf23ca00b47e412cbab724318cdffd2841fd",
+        "057433d935af9543cff5e198057eaa986e1f090c788784188b616dcf96e4bae0",
+        "a000546a00391ef7e18d7f3e1f73bfe62a25388d7d1f21be67c5e7ba060383db",
+        "6ddbe5a5efe4c56af311219d929c979ed92b4246deef2bc3a14d93ea15230714",
+        "88334cb421bb458cf05010e91abfed072800c6b008cc5b284a7f679c5ec9bf32",
+        "0f03cdc5e328dfea73632e56e2ae5b6addf7399eac91d307f35a2481f129c50a"
+      ],
+      "retrieval_seconds": 0.0003962929999943299
+    },
+    {
+      "id": "security-rotation",
+      "mode": "bm25",
+      "question": "How often should broad-scope service tokens rotate?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "f00eeb3d231a6665d4e0b92762e88d2f939a11f36c1a27ca51d3f9658f2591b1",
+        "e28e5c86e3216f6ea6df97502f2035d85abfb7abd1400c604b5bc3e1d7ef7465",
+        "0fdd5595f9d4035e983c2b8b80b1bcc7ec6d0b034c006f48f305bbf2a7cf4c27",
+        "985ec1b8d7b6a47b9858cba0f719e7826c5823b525fd4ef0c82662483c0b5b3c",
+        "0858fffbe837b5c27810a8bd25cfad352b547dbdc631989e60165e329780a6a8",
+        "950e51b8cfb76de06c61f8c6581c0ba63424bfc7a6b6f353fa6e1c9a45120714"
+      ],
+      "retrieval_seconds": 0.00028655899996010703
+    },
+    {
+      "id": "hardware-2fa",
+      "mode": "bm25",
+      "question": "Is TOTP alone sufficient for engineering staff?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "4ea1e3f6fe399158111c9ac95c71fd4483acb740350540b45c23b0661475298b",
+        "c8a5529273777e3e93a26604f7ffca36726c52ac4f8c943f304f77ab90434f68",
+        "bbed1cce548275e38f8d8ea3d01218bb1d89f336ab887244e5bfd4347c0e5a98",
+        "fd1e8b1aa7543140ab347f832b48b76aa250c0afb57497b491086385e3d52b55",
+        "230a00e1659c40941890251cc60ade9cd5d37c556ca355e842273c0b20792c2c",
+        "e356e8d2d1de4d0cd038f693e93b13ffb08d1b11e618402bf677f33fe78dd7e6"
+      ],
+      "retrieval_seconds": 0.0003028240000730875
+    },
+    {
+      "id": "export-delay",
+      "mode": "bm25",
+      "question": "A customer's export is missing after 75 minutes. What should support do?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 0.3333333333333333,
+        "novel_document_ndcg@6": 0.0
+      },
+      "retrieved_ids": [
+        "bbed1cce548275e38f8d8ea3d01218bb1d89f336ab887244e5bfd4347c0e5a98",
+        "88334cb421bb458cf05010e91abfed072800c6b008cc5b284a7f679c5ec9bf32",
+        "4f0b787e121071b1b2310274469e7eb9e914bd0634a5588873e27a4e51351c62",
+        "76981aa054c649a2fe617fab9f0b5a33d95d165d647002e84eb8195eae15b847",
+        "0fdd5595f9d4035e983c2b8b80b1bcc7ec6d0b034c006f48f305bbf2a7cf4c27",
+        "b21109a8951a3db5b3abb72799e97cf734411b403ca9df57b5c210f0d52e2f2a"
+      ],
+      "retrieval_seconds": 0.0004343300001892203
+    },
+    {
+      "id": "p0-response",
+      "mode": "bm25",
+      "question": "What is the first-response target when a customer cannot access their account?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "155c7a00f7b14828d30d70675a97348cc4990257043b05190c178067279eb868",
+        "230a00e1659c40941890251cc60ade9cd5d37c556ca355e842273c0b20792c2c",
+        "330ebafe6b2cc5ae2cef8ee13dd8886ea79ccf479b9fa39e29a23c62fafae802",
+        "88334cb421bb458cf05010e91abfed072800c6b008cc5b284a7f679c5ec9bf32",
+        "bbed1cce548275e38f8d8ea3d01218bb1d89f336ab887244e5bfd4347c0e5a98",
+        "c8a5529273777e3e93a26604f7ffca36726c52ac4f8c943f304f77ab90434f68"
+      ],
+      "retrieval_seconds": 0.0004169139999703475
+    },
+    {
+      "id": "onboarding-review",
+      "mode": "bm25",
+      "question": "How many reviewers are required for a new engineer's first billing code change?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 0.6131471927654584
+      },
+      "retrieved_ids": [
+        "1348c4d757e250c31b31eb75e4daee482714ae92901f9fc091a2a7e4438ec0b2",
+        "230a00e1659c40941890251cc60ade9cd5d37c556ca355e842273c0b20792c2c",
+        "0fdd5595f9d4035e983c2b8b80b1bcc7ec6d0b034c006f48f305bbf2a7cf4c27",
+        "eafce01b7334cf622d09c37f5f96a6f69a8e889138b8d725b8d0647e2da8ca3d",
+        "e28e5c86e3216f6ea6df97502f2035d85abfb7abd1400c604b5bc3e1d7ef7465",
+        "f02c8d90fbcfc58fb75a7b9736c5884e1a9b2f57b61cbabf4770afe6d24e963b"
+      ],
+      "retrieval_seconds": 0.0003970650000155729
+    },
+    {
+      "id": "etl-conflict",
+      "mode": "bm25",
+      "question": "Are the European ETL runtimes consistent between the incident report and pipeline documentation?",
+      "retrieval": {
+        "required_span_recall@6": 0.5,
+        "mrr@6": 0.3333333333333333,
+        "novel_document_ndcg@6": 0.0
+      },
+      "retrieved_ids": [
+        "b31b6b3984eaad6b9814acb2501b502cfa5fc0f792a6f44ea4beb905e3ab8ff1",
+        "2322244b16015bae4924791c8262c69a36920f8c0028c9d0b63518345c2c2a50",
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3",
+        "21dcbae7341ac27e4c7a8ad0c6cd4b0cc927d4b6cd71577bcdb55ab88a7e78a5",
+        "a000546a00391ef7e18d7f3e1f73bfe62a25388d7d1f21be67c5e7ba060383db",
+        "6161bf07ad3fd8c4b420767902d96f43239d6d5e2e45bac944fb7fe5db12d195"
+      ],
+      "retrieval_seconds": 0.0003451560000939935
+    },
+    {
+      "id": "incident-date",
+      "mode": "bm25",
+      "question": "On what date was the deploy/ETL collision detected?",
+      "retrieval": {
+        "required_span_recall@6": 0.0,
+        "mrr@6": 0,
+        "novel_document_ndcg@6": 0.0
+      },
+      "retrieved_ids": [
+        "c627cc3cb00613e7acb653b45bc3fdb58eff88d3e958a32a636c07133955ba0d",
+        "6ddbe5a5efe4c56af311219d929c979ed92b4246deef2bc3a14d93ea15230714",
+        "21dcbae7341ac27e4c7a8ad0c6cd4b0cc927d4b6cd71577bcdb55ab88a7e78a5",
+        "f543186c59d80156ec74c97de1b919ec4bb76e163ef86360ee89b18893e6908b",
+        "2322244b16015bae4924791c8262c69a36920f8c0028c9d0b63518345c2c2a50",
+        "6e4d970c76cebcb347589c8b6b99ab30c02afe61575e81ddbd2411df7c47b8b4"
+      ],
+      "retrieval_seconds": 0.0002590169999621139
+    },
+    {
+      "id": "unknown-revenue",
+      "mode": "bm25",
+      "question": "What was Nimbus Labs' revenue in 2025?",
+      "retrieval": null,
+      "retrieved_ids": [
+        "c8a5529273777e3e93a26604f7ffca36726c52ac4f8c943f304f77ab90434f68",
+        "6e4d970c76cebcb347589c8b6b99ab30c02afe61575e81ddbd2411df7c47b8b4",
+        "36e71c270723488f6c67c3c76c7d5b6233b84825db3f96b7764df729c8839eb2",
+        "7204babbe0989fd97dd5b957dae799a8ac65750398be5e131d0ce6ba954d852f",
+        "bbed1cce548275e38f8d8ea3d01218bb1d89f336ab887244e5bfd4347c0e5a98",
+        "e28e5c86e3216f6ea6df97502f2035d85abfb7abd1400c604b5bc3e1d7ef7465"
+      ],
+      "retrieval_seconds": 0.0002434140001241758
+    },
+    {
+      "id": "unknown-founder",
+      "mode": "bm25",
+      "question": "What is the founder's personal mobile number?",
+      "retrieval": null,
+      "retrieved_ids": [
+        "e28e5c86e3216f6ea6df97502f2035d85abfb7abd1400c604b5bc3e1d7ef7465",
+        "88334cb421bb458cf05010e91abfed072800c6b008cc5b284a7f679c5ec9bf32",
+        "330ebafe6b2cc5ae2cef8ee13dd8886ea79ccf479b9fa39e29a23c62fafae802",
+        "42287ced7d21b8c73d04d3216b278c6fbe5a931459dc30feee83b889bd8d616b",
+        "bbed1cce548275e38f8d8ea3d01218bb1d89f336ab887244e5bfd4347c0e5a98",
+        "b21109a8951a3db5b3abb72799e97cf734411b403ca9df57b5c210f0d52e2f2a"
+      ],
+      "retrieval_seconds": 0.00024203199996009062
+    },
+    {
+      "id": "unknown-recovery",
+      "mode": "bm25",
+      "question": "What is the documented recovery-time objective in minutes?",
+      "retrieval": null,
+      "retrieved_ids": [
+        "a000546a00391ef7e18d7f3e1f73bfe62a25388d7d1f21be67c5e7ba060383db",
+        "dc5a5fdc95c007eaaf3fda4207469aab6f14fcf6059a87f74b53dcd71158c559",
+        "88334cb421bb458cf05010e91abfed072800c6b008cc5b284a7f679c5ec9bf32",
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3",
+        "057433d935af9543cff5e198057eaa986e1f090c788784188b616dcf96e4bae0",
+        "f543186c59d80156ec74c97de1b919ec4bb76e163ef86360ee89b18893e6908b"
+      ],
+      "retrieval_seconds": 0.000303624000025593
+    },
+    {
+      "id": "deploy-time",
+      "mode": "hybrid",
+      "question": "When does the nightly heavy-deploy job start?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 0.5,
+        "novel_document_ndcg@6": 0.6309297535714575
+      },
+      "retrieved_ids": [
+        "dc5a5fdc95c007eaaf3fda4207469aab6f14fcf6059a87f74b53dcd71158c559",
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3",
+        "0f03cdc5e328dfea73632e56e2ae5b6addf7399eac91d307f35a2481f129c50a",
+        "6ddbe5a5efe4c56af311219d929c979ed92b4246deef2bc3a14d93ea15230714",
+        "057433d935af9543cff5e198057eaa986e1f090c788784188b616dcf96e4bae0",
+        "88e0a2ffca9ebffe7bfb34e05aafaf23ca00b47e412cbab724318cdffd2841fd"
+      ],
+      "retrieval_seconds": 0.007982622000099582
+    },
+    {
+      "id": "deploy-reason",
+      "mode": "hybrid",
+      "question": "Why does the nightly deploy run at 03:47 UTC?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 0.6131471927654584
+      },
+      "retrieved_ids": [
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3",
+        "88e0a2ffca9ebffe7bfb34e05aafaf23ca00b47e412cbab724318cdffd2841fd",
+        "6ddbe5a5efe4c56af311219d929c979ed92b4246deef2bc3a14d93ea15230714",
+        "057433d935af9543cff5e198057eaa986e1f090c788784188b616dcf96e4bae0",
+        "21dcbae7341ac27e4c7a8ad0c6cd4b0cc927d4b6cd71577bcdb55ab88a7e78a5",
+        "2322244b16015bae4924791c8262c69a36920f8c0028c9d0b63518345c2c2a50"
+      ],
+      "retrieval_seconds": 0.006921214000158216
+    },
+    {
+      "id": "billing-pool",
+      "mode": "hybrid",
+      "question": "How many database connections may each billing replica hold?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 0.3333333333333333,
+        "novel_document_ndcg@6": 0.5
+      },
+      "retrieved_ids": [
+        "84dc25d30c258045755740affbddcc1d32c4cb831752447350c0ffc9b60f2a34",
+        "98c0469e37c26fcc83f9b4edfbe738ea8608312b568aad0b484e03f6e61896c9",
+        "e308220363ece1693f87eff8735d6ccc3a9f0d8c1cf66a85be8c64def741fc59",
+        "442ff2073617bb94458a2cbbafa3621808f242c3d110abbd0b346203ede8ad19",
+        "e28e5c86e3216f6ea6df97502f2035d85abfb7abd1400c604b5bc3e1d7ef7465",
+        "d140158a57e2d32d788bb6ff7fb401be3a0007d7f3951f4222749d48386d67ee"
+      ],
+      "retrieval_seconds": 0.022581202000083067
+    },
+    {
+      "id": "pool-ceiling",
+      "mode": "hybrid",
+      "question": "What is the total application connection ceiling?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 0.5,
+        "novel_document_ndcg@6": 0.0
+      },
+      "retrieved_ids": [
+        "397420b62a3f7b598504faae9ec977819203afecfa8e716f8194323e08e6a041",
+        "84dc25d30c258045755740affbddcc1d32c4cb831752447350c0ffc9b60f2a34",
+        "98c0469e37c26fcc83f9b4edfbe738ea8608312b568aad0b484e03f6e61896c9",
+        "4a2d8b9f25496b2fb12176fadf2a963a7202e5293fc7dc45a7478e808428ead0",
+        "e308220363ece1693f87eff8735d6ccc3a9f0d8c1cf66a85be8c64def741fc59",
+        "d140158a57e2d32d788bb6ff7fb401be3a0007d7f3951f4222749d48386d67ee"
+      ],
+      "retrieval_seconds": 0.007934421000072689
+    },
+    {
+      "id": "pool-percent",
+      "mode": "hybrid",
+      "question": "Which service has the largest total connection allocation and what percentage of the 200 ceiling is it?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "84dc25d30c258045755740affbddcc1d32c4cb831752447350c0ffc9b60f2a34",
+        "4a2d8b9f25496b2fb12176fadf2a963a7202e5293fc7dc45a7478e808428ead0",
+        "397420b62a3f7b598504faae9ec977819203afecfa8e716f8194323e08e6a041",
+        "98c0469e37c26fcc83f9b4edfbe738ea8608312b568aad0b484e03f6e61896c9",
+        "e308220363ece1693f87eff8735d6ccc3a9f0d8c1cf66a85be8c64def741fc59",
+        "d140158a57e2d32d788bb6ff7fb401be3a0007d7f3951f4222749d48386d67ee"
+      ],
+      "retrieval_seconds": 0.008594078999976773
+    },
+    {
+      "id": "vector-migration",
+      "mode": "hybrid",
+      "question": "Why did the company move from Pinecone to LanceDB?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 0.16666666666666666,
+        "novel_document_ndcg@6": 0.0
+      },
+      "retrieved_ids": [
+        "2959f3b1b8dc7b3d256102d92d99a17fe0d4c188b01260214a9d0a1d65130078",
+        "43260d5c0693f6dff33071f8852915a567abdcae0e45634cc9780e0ae0721224",
+        "eafce01b7334cf622d09c37f5f96a6f69a8e889138b8d725b8d0647e2da8ca3d",
+        "cfd91fd9e1f6ab84eb66018fb7059dfcda4178ddaf4c5e6c0b6f86e4f54d27b2",
+        "ea821022a9a3e6d2aeeba74e57532e73fd521374d639300a22d985b5ff58b6ad",
+        "6e4d970c76cebcb347589c8b6b99ab30c02afe61575e81ddbd2411df7c47b8b4"
+      ],
+      "retrieval_seconds": 0.007637526000053185
+    },
+    {
+      "id": "refund-small",
+      "mode": "hybrid",
+      "question": "Can support issue a $42 refund without engineering?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "fd1e8b1aa7543140ab347f832b48b76aa250c0afb57497b491086385e3d52b55",
+        "f6a2316a5f134310d362e2bf04f0f9f9f715beae4ee44d360602585b5d7fc8e3",
+        "bbed1cce548275e38f8d8ea3d01218bb1d89f336ab887244e5bfd4347c0e5a98",
+        "e356e8d2d1de4d0cd038f693e93b13ffb08d1b11e618402bf677f33fe78dd7e6",
+        "7204babbe0989fd97dd5b957dae799a8ac65750398be5e131d0ce6ba954d852f",
+        "155c7a00f7b14828d30d70675a97348cc4990257043b05190c178067279eb868"
+      ],
+      "retrieval_seconds": 0.007424367000112397
+    },
+    {
+      "id": "refund-exact-boundary",
+      "mode": "hybrid",
+      "question": "Who can authorize a refund of exactly $50?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "fd1e8b1aa7543140ab347f832b48b76aa250c0afb57497b491086385e3d52b55",
+        "7204babbe0989fd97dd5b957dae799a8ac65750398be5e131d0ce6ba954d852f",
+        "e356e8d2d1de4d0cd038f693e93b13ffb08d1b11e618402bf677f33fe78dd7e6",
+        "9e96998b1072d9941e854910ebc611c09e2b4f7f52ee96eca7d1ea20fda18011",
+        "76981aa054c649a2fe617fab9f0b5a33d95d165d647002e84eb8195eae15b847",
+        "8c4f8d6f7119a9f0e85a9c36a910fa0d063c84afa5f5938ef5226a1ca6d8ffc6"
+      ],
+      "retrieval_seconds": 0.0069823460000861814
+    },
+    {
+      "id": "webhook-errors",
+      "mode": "hybrid",
+      "question": "What should we inspect when stripe_webhook_5xx_rate exceeds 1%?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "0858fffbe837b5c27810a8bd25cfad352b547dbdc631989e60165e329780a6a8",
+        "d140158a57e2d32d788bb6ff7fb401be3a0007d7f3951f4222749d48386d67ee",
+        "e356e8d2d1de4d0cd038f693e93b13ffb08d1b11e618402bf677f33fe78dd7e6",
+        "f6a2316a5f134310d362e2bf04f0f9f9f715beae4ee44d360602585b5d7fc8e3",
+        "8c4f8d6f7119a9f0e85a9c36a910fa0d063c84afa5f5938ef5226a1ca6d8ffc6",
+        "88334cb421bb458cf05010e91abfed072800c6b008cc5b284a7f679c5ec9bf32"
+      ],
+      "retrieval_seconds": 0.00789428100006262
+    },
+    {
+      "id": "dunning-fallback",
+      "mode": "hybrid",
+      "question": "What fallback handles failed dunning emails and how is it configured?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "378dff81c2c0f89c9d7bd43aa6e490994bda4817366444f7ea4f71e47b218da8",
+        "155c7a00f7b14828d30d70675a97348cc4990257043b05190c178067279eb868",
+        "88334cb421bb458cf05010e91abfed072800c6b008cc5b284a7f679c5ec9bf32",
+        "e28e5c86e3216f6ea6df97502f2035d85abfb7abd1400c604b5bc3e1d7ef7465",
+        "e308220363ece1693f87eff8735d6ccc3a9f0d8c1cf66a85be8c64def741fc59",
+        "f6a2316a5f134310d362e2bf04f0f9f9f715beae4ee44d360602585b5d7fc8e3"
+      ],
+      "retrieval_seconds": 0.007148013000005449
+    },
+    {
+      "id": "etl-failure",
+      "mode": "hybrid",
+      "question": "What should happen to nightly deploy if re-running nightly ETL fails?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "88e0a2ffca9ebffe7bfb34e05aafaf23ca00b47e412cbab724318cdffd2841fd",
+        "057433d935af9543cff5e198057eaa986e1f090c788784188b616dcf96e4bae0",
+        "6ddbe5a5efe4c56af311219d929c979ed92b4246deef2bc3a14d93ea15230714",
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3",
+        "dc5a5fdc95c007eaaf3fda4207469aab6f14fcf6059a87f74b53dcd71158c559",
+        "a000546a00391ef7e18d7f3e1f73bfe62a25388d7d1f21be67c5e7ba060383db"
+      ],
+      "retrieval_seconds": 0.008201359999929991
+    },
+    {
+      "id": "security-rotation",
+      "mode": "hybrid",
+      "question": "How often should broad-scope service tokens rotate?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "f00eeb3d231a6665d4e0b92762e88d2f939a11f36c1a27ca51d3f9658f2591b1",
+        "985ec1b8d7b6a47b9858cba0f719e7826c5823b525fd4ef0c82662483c0b5b3c",
+        "84dc25d30c258045755740affbddcc1d32c4cb831752447350c0ffc9b60f2a34",
+        "4a2d8b9f25496b2fb12176fadf2a963a7202e5293fc7dc45a7478e808428ead0",
+        "e28e5c86e3216f6ea6df97502f2035d85abfb7abd1400c604b5bc3e1d7ef7465",
+        "a000546a00391ef7e18d7f3e1f73bfe62a25388d7d1f21be67c5e7ba060383db"
+      ],
+      "retrieval_seconds": 0.007234922000179722
+    },
+    {
+      "id": "hardware-2fa",
+      "mode": "hybrid",
+      "question": "Is TOTP alone sufficient for engineering staff?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "4ea1e3f6fe399158111c9ac95c71fd4483acb740350540b45c23b0661475298b",
+        "bbed1cce548275e38f8d8ea3d01218bb1d89f336ab887244e5bfd4347c0e5a98",
+        "c8a5529273777e3e93a26604f7ffca36726c52ac4f8c943f304f77ab90434f68",
+        "1348c4d757e250c31b31eb75e4daee482714ae92901f9fc091a2a7e4438ec0b2",
+        "f02c8d90fbcfc58fb75a7b9736c5884e1a9b2f57b61cbabf4770afe6d24e963b",
+        "78ed13353d56b3b1cc83807b403698b3864850f1e814227f86e5140ae23ccdac"
+      ],
+      "retrieval_seconds": 0.007404737000115347
+    },
+    {
+      "id": "export-delay",
+      "mode": "hybrid",
+      "question": "A customer's export is missing after 75 minutes. What should support do?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "4f0b787e121071b1b2310274469e7eb9e914bd0634a5588873e27a4e51351c62",
+        "bbed1cce548275e38f8d8ea3d01218bb1d89f336ab887244e5bfd4347c0e5a98",
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3",
+        "155c7a00f7b14828d30d70675a97348cc4990257043b05190c178067279eb868",
+        "9bb4362e81fd75fd9ad4be9cf5bc35a9c3a606be12f7f27fafa6a5aff445b3e4",
+        "76981aa054c649a2fe617fab9f0b5a33d95d165d647002e84eb8195eae15b847"
+      ],
+      "retrieval_seconds": 0.022312310000188518
+    },
+    {
+      "id": "p0-response",
+      "mode": "hybrid",
+      "question": "What is the first-response target when a customer cannot access their account?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "155c7a00f7b14828d30d70675a97348cc4990257043b05190c178067279eb868",
+        "230a00e1659c40941890251cc60ade9cd5d37c556ca355e842273c0b20792c2c",
+        "bbed1cce548275e38f8d8ea3d01218bb1d89f336ab887244e5bfd4347c0e5a98",
+        "88334cb421bb458cf05010e91abfed072800c6b008cc5b284a7f679c5ec9bf32",
+        "e28e5c86e3216f6ea6df97502f2035d85abfb7abd1400c604b5bc3e1d7ef7465",
+        "f6a2316a5f134310d362e2bf04f0f9f9f715beae4ee44d360602585b5d7fc8e3"
+      ],
+      "retrieval_seconds": 0.008855059000097754
+    },
+    {
+      "id": "onboarding-review",
+      "mode": "hybrid",
+      "question": "How many reviewers are required for a new engineer's first billing code change?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "1348c4d757e250c31b31eb75e4daee482714ae92901f9fc091a2a7e4438ec0b2",
+        "f02c8d90fbcfc58fb75a7b9736c5884e1a9b2f57b61cbabf4770afe6d24e963b",
+        "e28e5c86e3216f6ea6df97502f2035d85abfb7abd1400c604b5bc3e1d7ef7465",
+        "eafce01b7334cf622d09c37f5f96a6f69a8e889138b8d725b8d0647e2da8ca3d",
+        "155c7a00f7b14828d30d70675a97348cc4990257043b05190c178067279eb868",
+        "d140158a57e2d32d788bb6ff7fb401be3a0007d7f3951f4222749d48386d67ee"
+      ],
+      "retrieval_seconds": 0.007704116000013528
+    },
+    {
+      "id": "etl-conflict",
+      "mode": "hybrid",
+      "question": "Are the European ETL runtimes consistent between the incident report and pipeline documentation?",
+      "retrieval": {
+        "required_span_recall@6": 0.5,
+        "mrr@6": 0.25,
+        "novel_document_ndcg@6": 0.0
+      },
+      "retrieved_ids": [
+        "b31b6b3984eaad6b9814acb2501b502cfa5fc0f792a6f44ea4beb905e3ab8ff1",
+        "21dcbae7341ac27e4c7a8ad0c6cd4b0cc927d4b6cd71577bcdb55ab88a7e78a5",
+        "057433d935af9543cff5e198057eaa986e1f090c788784188b616dcf96e4bae0",
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3",
+        "c627cc3cb00613e7acb653b45bc3fdb58eff88d3e958a32a636c07133955ba0d",
+        "2322244b16015bae4924791c8262c69a36920f8c0028c9d0b63518345c2c2a50"
+      ],
+      "retrieval_seconds": 0.00790711900003771
+    },
+    {
+      "id": "incident-date",
+      "mode": "hybrid",
+      "question": "On what date was the deploy/ETL collision detected?",
+      "retrieval": {
+        "required_span_recall@6": 0.0,
+        "mrr@6": 0,
+        "novel_document_ndcg@6": 0.0
+      },
+      "retrieved_ids": [
+        "c627cc3cb00613e7acb653b45bc3fdb58eff88d3e958a32a636c07133955ba0d",
+        "6ddbe5a5efe4c56af311219d929c979ed92b4246deef2bc3a14d93ea15230714",
+        "2322244b16015bae4924791c8262c69a36920f8c0028c9d0b63518345c2c2a50",
+        "f543186c59d80156ec74c97de1b919ec4bb76e163ef86360ee89b18893e6908b",
+        "21dcbae7341ac27e4c7a8ad0c6cd4b0cc927d4b6cd71577bcdb55ab88a7e78a5",
+        "88e0a2ffca9ebffe7bfb34e05aafaf23ca00b47e412cbab724318cdffd2841fd"
+      ],
+      "retrieval_seconds": 0.006864738999865949
+    },
+    {
+      "id": "unknown-revenue",
+      "mode": "hybrid",
+      "question": "What was Nimbus Labs' revenue in 2025?",
+      "retrieval": null,
+      "retrieved_ids": [
+        "c8a5529273777e3e93a26604f7ffca36726c52ac4f8c943f304f77ab90434f68",
+        "6e4d970c76cebcb347589c8b6b99ab30c02afe61575e81ddbd2411df7c47b8b4",
+        "7204babbe0989fd97dd5b957dae799a8ac65750398be5e131d0ce6ba954d852f",
+        "bbed1cce548275e38f8d8ea3d01218bb1d89f336ab887244e5bfd4347c0e5a98",
+        "a000546a00391ef7e18d7f3e1f73bfe62a25388d7d1f21be67c5e7ba060383db",
+        "d140158a57e2d32d788bb6ff7fb401be3a0007d7f3951f4222749d48386d67ee"
+      ],
+      "retrieval_seconds": 0.0066656809999585676
+    },
+    {
+      "id": "unknown-founder",
+      "mode": "hybrid",
+      "question": "What is the founder's personal mobile number?",
+      "retrieval": null,
+      "retrieved_ids": [
+        "e28e5c86e3216f6ea6df97502f2035d85abfb7abd1400c604b5bc3e1d7ef7465",
+        "42287ced7d21b8c73d04d3216b278c6fbe5a931459dc30feee83b889bd8d616b",
+        "bbed1cce548275e38f8d8ea3d01218bb1d89f336ab887244e5bfd4347c0e5a98",
+        "bdfd469d29e3baa7d15239cc1ac22bd04c7cb0664f0f115d8e6d67fc30c0f5a0",
+        "9e96998b1072d9941e854910ebc611c09e2b4f7f52ee96eca7d1ea20fda18011",
+        "76981aa054c649a2fe617fab9f0b5a33d95d165d647002e84eb8195eae15b847"
+      ],
+      "retrieval_seconds": 0.006532851999963896
+    },
+    {
+      "id": "unknown-recovery",
+      "mode": "hybrid",
+      "question": "What is the documented recovery-time objective in minutes?",
+      "retrieval": null,
+      "retrieved_ids": [
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3",
+        "a000546a00391ef7e18d7f3e1f73bfe62a25388d7d1f21be67c5e7ba060383db",
+        "b39e6e1c69f996374bbac790fa27e2f9c068417ca28c96cd6390aca5b5affd90",
+        "f543186c59d80156ec74c97de1b919ec4bb76e163ef86360ee89b18893e6908b",
+        "dc5a5fdc95c007eaaf3fda4207469aab6f14fcf6059a87f74b53dcd71158c559",
+        "f9ac0417445cf35951a1bd0554d1f5afe8d58fead91724d6a9024fd067f77243"
+      ],
+      "retrieval_seconds": 0.006909606000135682
+    },
+    {
+      "id": "deploy-time",
+      "mode": "rerank",
+      "question": "When does the nightly heavy-deploy job start?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3",
+        "dc5a5fdc95c007eaaf3fda4207469aab6f14fcf6059a87f74b53dcd71158c559",
+        "0f03cdc5e328dfea73632e56e2ae5b6addf7399eac91d307f35a2481f129c50a",
+        "6ddbe5a5efe4c56af311219d929c979ed92b4246deef2bc3a14d93ea15230714",
+        "057433d935af9543cff5e198057eaa986e1f090c788784188b616dcf96e4bae0",
+        "2322244b16015bae4924791c8262c69a36920f8c0028c9d0b63518345c2c2a50"
+      ],
+      "retrieval_seconds": 0.5397579640000458
+    },
+    {
+      "id": "deploy-reason",
+      "mode": "rerank",
+      "question": "Why does the nightly deploy run at 03:47 UTC?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 0.6131471927654584
+      },
+      "retrieved_ids": [
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3",
+        "88e0a2ffca9ebffe7bfb34e05aafaf23ca00b47e412cbab724318cdffd2841fd",
+        "6ddbe5a5efe4c56af311219d929c979ed92b4246deef2bc3a14d93ea15230714",
+        "057433d935af9543cff5e198057eaa986e1f090c788784188b616dcf96e4bae0",
+        "2322244b16015bae4924791c8262c69a36920f8c0028c9d0b63518345c2c2a50",
+        "21dcbae7341ac27e4c7a8ad0c6cd4b0cc927d4b6cd71577bcdb55ab88a7e78a5"
+      ],
+      "retrieval_seconds": 0.6309217550001449
+    },
+    {
+      "id": "billing-pool",
+      "mode": "rerank",
+      "question": "How many database connections may each billing replica hold?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "e308220363ece1693f87eff8735d6ccc3a9f0d8c1cf66a85be8c64def741fc59",
+        "84dc25d30c258045755740affbddcc1d32c4cb831752447350c0ffc9b60f2a34",
+        "98c0469e37c26fcc83f9b4edfbe738ea8608312b568aad0b484e03f6e61896c9",
+        "442ff2073617bb94458a2cbbafa3621808f242c3d110abbd0b346203ede8ad19",
+        "9bb4362e81fd75fd9ad4be9cf5bc35a9c3a606be12f7f27fafa6a5aff445b3e4",
+        "b31b6b3984eaad6b9814acb2501b502cfa5fc0f792a6f44ea4beb905e3ab8ff1"
+      ],
+      "retrieval_seconds": 0.5062135960001797
+    },
+    {
+      "id": "pool-ceiling",
+      "mode": "rerank",
+      "question": "What is the total application connection ceiling?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 0.5,
+        "novel_document_ndcg@6": 0.0
+      },
+      "retrieved_ids": [
+        "98c0469e37c26fcc83f9b4edfbe738ea8608312b568aad0b484e03f6e61896c9",
+        "84dc25d30c258045755740affbddcc1d32c4cb831752447350c0ffc9b60f2a34",
+        "397420b62a3f7b598504faae9ec977819203afecfa8e716f8194323e08e6a041",
+        "4a2d8b9f25496b2fb12176fadf2a963a7202e5293fc7dc45a7478e808428ead0",
+        "e308220363ece1693f87eff8735d6ccc3a9f0d8c1cf66a85be8c64def741fc59",
+        "442ff2073617bb94458a2cbbafa3621808f242c3d110abbd0b346203ede8ad19"
+      ],
+      "retrieval_seconds": 0.3732274750000215
+    },
+    {
+      "id": "pool-percent",
+      "mode": "rerank",
+      "question": "Which service has the largest total connection allocation and what percentage of the 200 ceiling is it?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "84dc25d30c258045755740affbddcc1d32c4cb831752447350c0ffc9b60f2a34",
+        "4a2d8b9f25496b2fb12176fadf2a963a7202e5293fc7dc45a7478e808428ead0",
+        "98c0469e37c26fcc83f9b4edfbe738ea8608312b568aad0b484e03f6e61896c9",
+        "397420b62a3f7b598504faae9ec977819203afecfa8e716f8194323e08e6a041",
+        "e308220363ece1693f87eff8735d6ccc3a9f0d8c1cf66a85be8c64def741fc59",
+        "442ff2073617bb94458a2cbbafa3621808f242c3d110abbd0b346203ede8ad19"
+      ],
+      "retrieval_seconds": 0.5246073839998644
+    },
+    {
+      "id": "vector-migration",
+      "mode": "rerank",
+      "question": "Why did the company move from Pinecone to LanceDB?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 0.16666666666666666,
+        "novel_document_ndcg@6": 0.0
+      },
+      "retrieved_ids": [
+        "cfd91fd9e1f6ab84eb66018fb7059dfcda4178ddaf4c5e6c0b6f86e4f54d27b2",
+        "2959f3b1b8dc7b3d256102d92d99a17fe0d4c188b01260214a9d0a1d65130078",
+        "eafce01b7334cf622d09c37f5f96a6f69a8e889138b8d725b8d0647e2da8ca3d",
+        "ea821022a9a3e6d2aeeba74e57532e73fd521374d639300a22d985b5ff58b6ad",
+        "43260d5c0693f6dff33071f8852915a567abdcae0e45634cc9780e0ae0721224",
+        "6e4d970c76cebcb347589c8b6b99ab30c02afe61575e81ddbd2411df7c47b8b4"
+      ],
+      "retrieval_seconds": 0.40103640400002405
+    },
+    {
+      "id": "refund-small",
+      "mode": "rerank",
+      "question": "Can support issue a $42 refund without engineering?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "fd1e8b1aa7543140ab347f832b48b76aa250c0afb57497b491086385e3d52b55",
+        "f6a2316a5f134310d362e2bf04f0f9f9f715beae4ee44d360602585b5d7fc8e3",
+        "e356e8d2d1de4d0cd038f693e93b13ffb08d1b11e618402bf677f33fe78dd7e6",
+        "bbed1cce548275e38f8d8ea3d01218bb1d89f336ab887244e5bfd4347c0e5a98",
+        "230a00e1659c40941890251cc60ade9cd5d37c556ca355e842273c0b20792c2c",
+        "4ea1e3f6fe399158111c9ac95c71fd4483acb740350540b45c23b0661475298b"
+      ],
+      "retrieval_seconds": 0.3991890350000631
+    },
+    {
+      "id": "refund-exact-boundary",
+      "mode": "rerank",
+      "question": "Who can authorize a refund of exactly $50?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "fd1e8b1aa7543140ab347f832b48b76aa250c0afb57497b491086385e3d52b55",
+        "f6a2316a5f134310d362e2bf04f0f9f9f715beae4ee44d360602585b5d7fc8e3",
+        "7204babbe0989fd97dd5b957dae799a8ac65750398be5e131d0ce6ba954d852f",
+        "42287ced7d21b8c73d04d3216b278c6fbe5a931459dc30feee83b889bd8d616b",
+        "e308220363ece1693f87eff8735d6ccc3a9f0d8c1cf66a85be8c64def741fc59",
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3"
+      ],
+      "retrieval_seconds": 0.37441217700006746
+    },
+    {
+      "id": "webhook-errors",
+      "mode": "rerank",
+      "question": "What should we inspect when stripe_webhook_5xx_rate exceeds 1%?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "0858fffbe837b5c27810a8bd25cfad352b547dbdc631989e60165e329780a6a8",
+        "7204babbe0989fd97dd5b957dae799a8ac65750398be5e131d0ce6ba954d852f",
+        "d140158a57e2d32d788bb6ff7fb401be3a0007d7f3951f4222749d48386d67ee",
+        "e356e8d2d1de4d0cd038f693e93b13ffb08d1b11e618402bf677f33fe78dd7e6",
+        "fd1e8b1aa7543140ab347f832b48b76aa250c0afb57497b491086385e3d52b55",
+        "f6a2316a5f134310d362e2bf04f0f9f9f715beae4ee44d360602585b5d7fc8e3"
+      ],
+      "retrieval_seconds": 0.3403116479998971
+    },
+    {
+      "id": "dunning-fallback",
+      "mode": "rerank",
+      "question": "What fallback handles failed dunning emails and how is it configured?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "378dff81c2c0f89c9d7bd43aa6e490994bda4817366444f7ea4f71e47b218da8",
+        "98c0469e37c26fcc83f9b4edfbe738ea8608312b568aad0b484e03f6e61896c9",
+        "88e0a2ffca9ebffe7bfb34e05aafaf23ca00b47e412cbab724318cdffd2841fd",
+        "76981aa054c649a2fe617fab9f0b5a33d95d165d647002e84eb8195eae15b847",
+        "e28e5c86e3216f6ea6df97502f2035d85abfb7abd1400c604b5bc3e1d7ef7465",
+        "f543186c59d80156ec74c97de1b919ec4bb76e163ef86360ee89b18893e6908b"
+      ],
+      "retrieval_seconds": 0.4888348300000871
+    },
+    {
+      "id": "etl-failure",
+      "mode": "rerank",
+      "question": "What should happen to nightly deploy if re-running nightly ETL fails?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "88e0a2ffca9ebffe7bfb34e05aafaf23ca00b47e412cbab724318cdffd2841fd",
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3",
+        "057433d935af9543cff5e198057eaa986e1f090c788784188b616dcf96e4bae0",
+        "6ddbe5a5efe4c56af311219d929c979ed92b4246deef2bc3a14d93ea15230714",
+        "2322244b16015bae4924791c8262c69a36920f8c0028c9d0b63518345c2c2a50",
+        "21dcbae7341ac27e4c7a8ad0c6cd4b0cc927d4b6cd71577bcdb55ab88a7e78a5"
+      ],
+      "retrieval_seconds": 0.4441635910000059
+    },
+    {
+      "id": "security-rotation",
+      "mode": "rerank",
+      "question": "How often should broad-scope service tokens rotate?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "f00eeb3d231a6665d4e0b92762e88d2f939a11f36c1a27ca51d3f9658f2591b1",
+        "985ec1b8d7b6a47b9858cba0f719e7826c5823b525fd4ef0c82662483c0b5b3c",
+        "0858fffbe837b5c27810a8bd25cfad352b547dbdc631989e60165e329780a6a8",
+        "f02c8d90fbcfc58fb75a7b9736c5884e1a9b2f57b61cbabf4770afe6d24e963b",
+        "209546663bf99c95618bd43258d4d68deb2fe45a804209c4282f364406f278ba",
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3"
+      ],
+      "retrieval_seconds": 0.45557154900006935
+    },
+    {
+      "id": "hardware-2fa",
+      "mode": "rerank",
+      "question": "Is TOTP alone sufficient for engineering staff?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "4ea1e3f6fe399158111c9ac95c71fd4483acb740350540b45c23b0661475298b",
+        "fd1e8b1aa7543140ab347f832b48b76aa250c0afb57497b491086385e3d52b55",
+        "bbed1cce548275e38f8d8ea3d01218bb1d89f336ab887244e5bfd4347c0e5a98",
+        "230a00e1659c40941890251cc60ade9cd5d37c556ca355e842273c0b20792c2c",
+        "e356e8d2d1de4d0cd038f693e93b13ffb08d1b11e618402bf677f33fe78dd7e6",
+        "4f0b787e121071b1b2310274469e7eb9e914bd0634a5588873e27a4e51351c62"
+      ],
+      "retrieval_seconds": 0.3472315029998754
+    },
+    {
+      "id": "export-delay",
+      "mode": "rerank",
+      "question": "A customer's export is missing after 75 minutes. What should support do?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "4f0b787e121071b1b2310274469e7eb9e914bd0634a5588873e27a4e51351c62",
+        "bbed1cce548275e38f8d8ea3d01218bb1d89f336ab887244e5bfd4347c0e5a98",
+        "76981aa054c649a2fe617fab9f0b5a33d95d165d647002e84eb8195eae15b847",
+        "155c7a00f7b14828d30d70675a97348cc4990257043b05190c178067279eb868",
+        "4a2d8b9f25496b2fb12176fadf2a963a7202e5293fc7dc45a7478e808428ead0",
+        "a000546a00391ef7e18d7f3e1f73bfe62a25388d7d1f21be67c5e7ba060383db"
+      ],
+      "retrieval_seconds": 0.4936242190001394
+    },
+    {
+      "id": "p0-response",
+      "mode": "rerank",
+      "question": "What is the first-response target when a customer cannot access their account?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "155c7a00f7b14828d30d70675a97348cc4990257043b05190c178067279eb868",
+        "230a00e1659c40941890251cc60ade9cd5d37c556ca355e842273c0b20792c2c",
+        "209546663bf99c95618bd43258d4d68deb2fe45a804209c4282f364406f278ba",
+        "985ec1b8d7b6a47b9858cba0f719e7826c5823b525fd4ef0c82662483c0b5b3c",
+        "9e96998b1072d9941e854910ebc611c09e2b4f7f52ee96eca7d1ea20fda18011",
+        "330ebafe6b2cc5ae2cef8ee13dd8886ea79ccf479b9fa39e29a23c62fafae802"
+      ],
+      "retrieval_seconds": 0.39442137100013497
+    },
+    {
+      "id": "onboarding-review",
+      "mode": "rerank",
+      "question": "How many reviewers are required for a new engineer's first billing code change?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 1.0
+      },
+      "retrieved_ids": [
+        "1348c4d757e250c31b31eb75e4daee482714ae92901f9fc091a2a7e4438ec0b2",
+        "f02c8d90fbcfc58fb75a7b9736c5884e1a9b2f57b61cbabf4770afe6d24e963b",
+        "e356e8d2d1de4d0cd038f693e93b13ffb08d1b11e618402bf677f33fe78dd7e6",
+        "fd1e8b1aa7543140ab347f832b48b76aa250c0afb57497b491086385e3d52b55",
+        "230a00e1659c40941890251cc60ade9cd5d37c556ca355e842273c0b20792c2c",
+        "98c0469e37c26fcc83f9b4edfbe738ea8608312b568aad0b484e03f6e61896c9"
+      ],
+      "retrieval_seconds": 0.35630815500007884
+    },
+    {
+      "id": "etl-conflict",
+      "mode": "rerank",
+      "question": "Are the European ETL runtimes consistent between the incident report and pipeline documentation?",
+      "retrieval": {
+        "required_span_recall@6": 1.0,
+        "mrr@6": 1.0,
+        "novel_document_ndcg@6": 0.6131471927654584
+      },
+      "retrieved_ids": [
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3",
+        "a000546a00391ef7e18d7f3e1f73bfe62a25388d7d1f21be67c5e7ba060383db",
+        "057433d935af9543cff5e198057eaa986e1f090c788784188b616dcf96e4bae0",
+        "2322244b16015bae4924791c8262c69a36920f8c0028c9d0b63518345c2c2a50",
+        "21dcbae7341ac27e4c7a8ad0c6cd4b0cc927d4b6cd71577bcdb55ab88a7e78a5",
+        "6ddbe5a5efe4c56af311219d929c979ed92b4246deef2bc3a14d93ea15230714"
+      ],
+      "retrieval_seconds": 0.39687988499986204
+    },
+    {
+      "id": "incident-date",
+      "mode": "rerank",
+      "question": "On what date was the deploy/ETL collision detected?",
+      "retrieval": {
+        "required_span_recall@6": 0.0,
+        "mrr@6": 0,
+        "novel_document_ndcg@6": 0.0
+      },
+      "retrieved_ids": [
+        "2322244b16015bae4924791c8262c69a36920f8c0028c9d0b63518345c2c2a50",
+        "c627cc3cb00613e7acb653b45bc3fdb58eff88d3e958a32a636c07133955ba0d",
+        "21dcbae7341ac27e4c7a8ad0c6cd4b0cc927d4b6cd71577bcdb55ab88a7e78a5",
+        "88e0a2ffca9ebffe7bfb34e05aafaf23ca00b47e412cbab724318cdffd2841fd",
+        "6ddbe5a5efe4c56af311219d929c979ed92b4246deef2bc3a14d93ea15230714",
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3"
+      ],
+      "retrieval_seconds": 0.44419973900016885
+    },
+    {
+      "id": "unknown-revenue",
+      "mode": "rerank",
+      "question": "What was Nimbus Labs' revenue in 2025?",
+      "retrieval": null,
+      "retrieved_ids": [
+        "c8a5529273777e3e93a26604f7ffca36726c52ac4f8c943f304f77ab90434f68",
+        "7204babbe0989fd97dd5b957dae799a8ac65750398be5e131d0ce6ba954d852f",
+        "209546663bf99c95618bd43258d4d68deb2fe45a804209c4282f364406f278ba",
+        "e356e8d2d1de4d0cd038f693e93b13ffb08d1b11e618402bf677f33fe78dd7e6",
+        "76981aa054c649a2fe617fab9f0b5a33d95d165d647002e84eb8195eae15b847",
+        "53c7ddcd68aa94df1b7fb7382e057722eec4169fc6f9c3524d59ee8e91925082"
+      ],
+      "retrieval_seconds": 0.4551436689998809
+    },
+    {
+      "id": "unknown-founder",
+      "mode": "rerank",
+      "question": "What is the founder's personal mobile number?",
+      "retrieval": null,
+      "retrieved_ids": [
+        "bdfd469d29e3baa7d15239cc1ac22bd04c7cb0664f0f115d8e6d67fc30c0f5a0",
+        "e28e5c86e3216f6ea6df97502f2035d85abfb7abd1400c604b5bc3e1d7ef7465",
+        "42287ced7d21b8c73d04d3216b278c6fbe5a931459dc30feee83b889bd8d616b",
+        "fd1e8b1aa7543140ab347f832b48b76aa250c0afb57497b491086385e3d52b55",
+        "397420b62a3f7b598504faae9ec977819203afecfa8e716f8194323e08e6a041",
+        "e5f796b031edc4e52d26e3d59066d4f091cd983c5e0e89cb5e734ee9e5edc34d"
+      ],
+      "retrieval_seconds": 0.4129092910000054
+    },
+    {
+      "id": "unknown-recovery",
+      "mode": "rerank",
+      "question": "What is the documented recovery-time objective in minutes?",
+      "retrieval": null,
+      "retrieved_ids": [
+        "dc5a5fdc95c007eaaf3fda4207469aab6f14fcf6059a87f74b53dcd71158c559",
+        "057433d935af9543cff5e198057eaa986e1f090c788784188b616dcf96e4bae0",
+        "b39e6e1c69f996374bbac790fa27e2f9c068417ca28c96cd6390aca5b5affd90",
+        "f543186c59d80156ec74c97de1b919ec4bb76e163ef86360ee89b18893e6908b",
+        "271fd764853ad19d7a148032f2c33b43b419077ce05425bcc904ab3e59547bb3",
+        "a000546a00391ef7e18d7f3e1f73bfe62a25388d7d1f21be67c5e7ba060383db"
+      ],
+      "retrieval_seconds": 0.38223273600010543
+    }
+  ]
+}

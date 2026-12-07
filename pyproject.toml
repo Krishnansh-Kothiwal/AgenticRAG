@@ -1,0 +1,51 @@
+[project]
+name = "gemini-agentic-rag"
+version = "0.1.0"
+description = "Gemini-backed, evidence-verified hybrid agentic RAG"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "pydantic>=2.12,<3",
+  "pydantic-ai-slim[google]>=1.0,<3",
+  "python-dotenv>=1.1,<2",
+  "qdrant-client>=1.15,<2",
+  "rank-bm25>=0.2.2,<0.3",
+  "sentence-transformers>=5.0,<6",
+  "torch>=2.5,<3",
+  "nest-asyncio>=1.6,<2",
+  "socksio>=1,<2",
+]
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "pytest-asyncio>=1,<2", "ruff>=0.12,<1"]
+
+[project.scripts]
+rag = "rag.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["rag"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+# Avoid downloading CUDA libraries on CPU/AMD machines.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
