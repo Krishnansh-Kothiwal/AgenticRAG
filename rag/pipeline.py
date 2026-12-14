@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import re
 from collections.abc import Callable
 
@@ -11,6 +12,8 @@ from .schemas import Answer, Assessment, Coverage, Draft, Passage, Plan, Step, S
 from .tools import SourceFiles, digest
 from .tools import calculate as arithmetic
 from .verification import verify_claims
+
+logger = logging.getLogger(__name__)
 
 
 class Pipeline:
@@ -79,14 +82,26 @@ class Pipeline:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            # Operational failures are not knowledge abstentions. No unverified answer escapes.
-            self.emit("error", type=type(exc).__name__)
-            # Do not expose provider request bodies or credentials in the returned error.
+            logger.exception("Agentic RAG pipeline failed")
+            status_code = getattr(exc, "status_code", None)
+            provider_code = getattr(exc, "provider_error_code", None)
+            self.emit(
+                "error",
+                type=type(exc).__name__,
+                status_code=status_code,
+                provider_code=provider_code,
+                detail=str(exc)[:1000],
+            )
             message = (
-                "Run failed; inspect configuration, source freshness, connectivity, and budgets."
+                "Run failed; inspect configuration, source freshness, "
+                "connectivity, and budgets."
             )
             if isinstance(exc, (ValueError, TimeoutError)):
                 message = str(exc) or "Question time budget exhausted"
+            elif status_code:
+                message = f"Provider returned HTTP {status_code}"
+                if provider_code:
+                    message += f" ({provider_code})"
             return Answer(
                 question=question,
                 status="error",
