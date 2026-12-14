@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 class Settings:
     notes_dir: Path = Path("notes")
     index_dir: Path = Path(".rag-index")
-    model: str = "gemini-3.6-flash"
+    model: str = "gemma-4-26b-a4b-it"
     verify_model: str = ""
     api_key: str = field(default="", repr=False)
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
