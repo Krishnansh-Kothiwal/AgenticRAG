@@ -16,7 +16,7 @@ from rag.baseline import run_baseline
 from rag.config import Settings
 from rag.llm import Gemini
 from rag.models import Embedder, Reranker
-from rag.pipeline import run_ask
+from rag.pipeline import Pipeline
 from rag.retrieval import Retriever
 from rag.store import Index
 
@@ -105,11 +105,12 @@ if st.button("Ask", type="primary", disabled=not question.strip()):
                 )
             else:
                 answer = asyncio.run(
-                    run_ask(
-                        question,
+                    Pipeline(
                         settings,
                         retriever,
                         brain,
+                    ).run(
+                        question,
                         mode=mode,
                     )
                 )
