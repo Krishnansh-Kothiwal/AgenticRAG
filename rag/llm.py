@@ -108,12 +108,27 @@ class Gemini:
         self.verifier_model = create_model(settings, verify=True)
         # Shared counters must not race between concurrently resolving independent steps.
         self.call_lock = asyncio.Lock()
+        # Diagnostic state: last attempted model request.
+        self.last_call = None
+        self.last_error = None
 
     async def complete(self, stage, output_type, payload, budget: Budget, tools=()):
         async with self.call_lock:
             return await self._complete(stage, output_type, payload, budget, tools)
 
     async def _complete(self, stage, output_type, payload, budget: Budget, tools=()):
+        model_name = (
+            self.settings.verify_model
+            if stage == "verify" and self.settings.verify_model
+            else self.settings.model
+        )
+        self.last_call = {
+            "stage": stage,
+            "model": model_name,
+            "output_schema": getattr(output_type, "__name__", str(output_type)),
+            "configured_retries": 1,
+        }
+        self.last_error = None
         agent = Agent(
             self.verifier_model if stage == "verify" else self.model,
             output_type=output_type,
@@ -122,15 +137,33 @@ class Gemini:
             retries=1,
         )
         left = budget.remaining()
-        async with asyncio.timeout(left):
-            result = await agent.run(
-                json.dumps(payload, ensure_ascii=False),
-                usage=budget.usage,
-                usage_limits=UsageLimits(
-                    request_limit=self.settings.max_requests,
-                    input_tokens_limit=self.settings.max_input_tokens,
-                    output_tokens_limit=self.settings.max_output_tokens,
-                ),
-                model_settings={"temperature": 0, "max_tokens": 4096, "timeout": min(left, 60)},
-            )
-        return result.output
+        try:
+            async with asyncio.timeout(left):
+                result = await agent.run(
+                    json.dumps(payload, ensure_ascii=False),
+                    usage=budget.usage,
+                    usage_limits=UsageLimits(
+                        request_limit=self.settings.max_requests,
+                        input_tokens_limit=self.settings.max_input_tokens,
+                        output_tokens_limit=self.settings.max_output_tokens,
+                    ),
+                    model_settings={"temperature": 0, "max_tokens": 4096, "timeout": min(left, 60)},
+                )
+            return result.output
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            cause = exc.__cause__ or exc.__context__
+            self.last_error = {
+                "stage": stage,
+                "model": model_name,
+                "exception": f"{type(exc).__name__}: {exc}",
+                "status_code": getattr(exc, "status_code", None),
+                "provider_error_code": getattr(exc, "provider_error_code", None),
+                "provider_error_type": getattr(exc, "provider_error_type", None),
+                "provider_body": str(getattr(exc, "body", None) or getattr(exc, "response", None))[:1000],
+                "retry_after": getattr(exc, "retry_after", None),
+                "cause_type": type(cause).__name__ if cause else None,
+                "cause_message": str(cause)[:500] if cause else None,
+            }
+            raise

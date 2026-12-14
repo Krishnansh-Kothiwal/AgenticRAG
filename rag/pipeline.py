@@ -82,33 +82,45 @@ class Pipeline:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            logger.exception("Agentic RAG pipeline failed")
-            status_code = getattr(exc, "status_code", None)
-            provider_code = getattr(exc, "provider_error_code", None)
-            self.emit(
-                "error",
-                type=type(exc).__name__,
-                status_code=status_code,
-                provider_code=provider_code,
-                detail=str(exc)[:1000],
-            )
-            message = (
-                "Run failed; inspect configuration, source freshness, "
-                "connectivity, and budgets."
-            )
-            if isinstance(exc, (ValueError, TimeoutError)):
-                message = str(exc) or "Question time budget exhausted"
-            elif status_code:
-                message = f"Provider returned HTTP {status_code}"
-                if provider_code:
-                    message += f" ({provider_code})"
+            diagnostic = getattr(self.brain, "last_error", None)
+            if diagnostic:
+                logger.exception(
+                    "GEMINI REQUEST FAILED | %s",
+                    json.dumps(diagnostic, ensure_ascii=False, default=str),
+                )
+            else:
+                logger.exception(
+                    "PIPELINE FAILED OUTSIDE GEMINI REQUEST | "
+                    "exception=%s message=%s",
+                    type(exc).__name__,
+                    str(exc),
+                )
+            # Preserve exact failure location in the returned answer.
+            if diagnostic:
+                message = (
+                    f"Stage: {diagnostic['stage']}\n"
+                    f"Model: {diagnostic['model']}\n"
+                    f"Exception: {diagnostic['exception']}\n"
+                    f"HTTP status: {diagnostic['status_code']}\n"
+                    f"Provider code: {diagnostic['provider_error_code']}\n"
+                    f"Provider type: {diagnostic['provider_error_type']}\n"
+                    f"Provider response: {diagnostic['provider_body']}\n"
+                    f"Retry after: {diagnostic['retry_after']}\n"
+                    f"Underlying cause: {diagnostic['cause_type']}: "
+                    f"{diagnostic['cause_message']}"
+                )
+            else:
+                message = (
+                    f"Failure outside model request: "
+                    f"{type(exc).__name__}: {str(exc)}"
+                )
             return Answer(
                 question=question,
                 status="error",
                 plan=plan,
                 steps=list(results.values()),
                 usage=budget.report(),
-                error=f"{type(exc).__name__}: {message}",
+                error=message,
             )
 
     async def resolve(self, step, results, evidence, budget, mode):
