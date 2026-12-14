@@ -36,8 +36,11 @@ def load_retriever(notes_dir: str | None = None):
 with st.sidebar:
     st.header("Configuration")
     default_key = os.environ.get("GEMINI_API_KEY", "")
-    if not default_key and "GEMINI_API_KEY" in st.secrets:
-        default_key = st.secrets["GEMINI_API_KEY"]
+    try:
+        if not default_key:
+            default_key = st.secrets.get("GEMINI_API_KEY", "")
+    except Exception:
+        pass
     api_key = st.text_input("Gemini API Key", value=default_key, type="password")
     mode = st.selectbox(
         "Retrieval Mode",
