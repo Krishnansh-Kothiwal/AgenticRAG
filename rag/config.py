@@ -10,6 +10,7 @@ class Settings:
     notes_dir: Path = Path("notes")
     index_dir: Path = Path(".rag-index")
     model: str = "gemma-4-26b-a4b-it"
+    fallback_model: str = "gemma-4-31b-it"
     verify_model: str = ""
     api_key: str = field(default="", repr=False)
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
@@ -58,7 +59,14 @@ class Settings:
             notes_dir=Path(os.getenv("RAG_NOTES_DIR", "notes")),
             index_dir=Path(os.getenv("RAG_INDEX_DIR", ".rag-index")),
             api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY", ""),
-            model=os.getenv("GEMINI_MODEL", "gemini-3.6-flash"),
+            model=os.getenv(
+                "GEMINI_MODEL",
+                "gemma-4-26b-a4b-it",
+            ),
+            fallback_model=os.getenv(
+                "GEMINI_FALLBACK_MODEL",
+                "gemma-4-31b-it",
+            ),
             verify_model=os.getenv("GEMINI_VERIFY_MODEL", ""),
             embedding_model=os.getenv("RAG_EMBEDDING_MODEL", cls.embedding_model),
             reranker_model=os.getenv("RAG_RERANKER_MODEL", cls.reranker_model),

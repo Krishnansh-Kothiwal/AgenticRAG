@@ -6,6 +6,10 @@ import time
 from dataclasses import dataclass, field
 
 from pydantic_ai import Agent, UsageLimits
+from pydantic_ai.capabilities import (
+    ModelFallback,
+    RetryOnModelErrors,
+)
 from pydantic_ai.models.google import GoogleModel
 from pydantic_ai.providers.google import GoogleProvider
 from pydantic_ai.usage import RunUsage
@@ -39,13 +43,24 @@ class Budget:
         }
 
 
-def create_model(settings: Settings | None = None, verify: bool = False):
+def create_model(
+    settings: Settings | None = None,
+    verify: bool = False,
+    model_name: str | None = None,
+):
     settings = settings or Settings.from_env()
     if not settings.api_key:
-        raise ValueError("Set GEMINI_API_KEY in .env (GOOGLE_API_KEY is also accepted)")
+        raise ValueError(
+            "Set GEMINI_API_KEY in Streamlit Secrets."
+        )
     provider = GoogleProvider(api_key=settings.api_key)
+    selected_model = model_name or (
+        settings.verify_model
+        if verify and settings.verify_model
+        else settings.model
+    )
     return GoogleModel(
-        settings.verify_model if verify and settings.verify_model else settings.model,
+        selected_model,
         provider=provider,
     )
 
@@ -106,11 +121,14 @@ class Gemini:
         self.settings = settings
         self.model = create_model(settings)
         self.verifier_model = create_model(settings, verify=True)
-        # Shared counters must not race between concurrently resolving independent steps.
+        self.fallback_model = create_model(
+            settings,
+            model_name=settings.fallback_model,
+        )
         self.call_lock = asyncio.Lock()
-        # Diagnostic state: last attempted model request.
         self.last_call = None
         self.last_error = None
+        self.last_attempts = []
 
     async def complete(self, stage, output_type, payload, budget: Budget, tools=()):
         async with self.call_lock:
@@ -135,6 +153,16 @@ class Gemini:
             instructions=COMMON + PROMPTS[stage],
             tools=list(tools),
             retries=1,
+            capabilities=[
+                RetryOnModelErrors(
+                    max_attempts=3,
+                    initial_delay=2,
+                    max_delay=8,
+                ),
+                ModelFallback(
+                    self.fallback_model,
+                ),
+            ],
         )
         left = budget.remaining()
         try:
@@ -149,6 +177,20 @@ class Gemini:
                     ),
                     model_settings={"temperature": 0, "max_tokens": 4096, "timeout": min(left, 60)},
                 )
+            self.last_attempts = [
+                {
+                    "model": attempt.model_name,
+                    "kind": attempt.kind,
+                    "retry_after": attempt.retry_after,
+                }
+                for attempt in (result.response.failed_attempts or [])
+            ]
+            for attempt in self.last_attempts:
+                print("[MODEL ATTEMPT]", attempt)
+            print(
+                "[MODEL SUCCESS]",
+                result.response.model_name,
+            )
             return result.output
         except asyncio.CancelledError:
             raise
