@@ -23,13 +23,14 @@ class Settings:
     notes_dir: Path = Path("notes")
     index_dir: Path = Path(".rag-index")
 
-    # Primary generation provider (Google Gemini API - Gemma 4 31B)
-    model: str = "gemma-4-31b-it"
+    # Primary generation provider (Google Gemini API - Gemini 3.5 Flash-Lite)
+    model: str = "gemini-3.5-flash-lite"
     fallback_model: str = "gemma-4-26b-a4b-it"
     # Deprecated compatibility field; unused by default multi-model routing.
     verify_model: str = ""
     api_key: str = field(default="", repr=False)
-    gemini_max_concurrency: int = 2
+    gemini_max_concurrency: int = 1
+    gemini_min_request_interval_seconds: float = 4.0
     gemini_max_retries: int = 2
     gemini_timeout_seconds: float = 60.0
 
@@ -39,7 +40,7 @@ class Settings:
     deepseek_model: str = "deepseekv4.1-flash-1017"
     deepseek_base_url: str = "https://api.sarvam.ai/v2"
     deepseek_reasoning_effort: ReasoningEffort = "low"
-    deepseek_max_tokens: int = 4096
+    deepseek_max_tokens: int = 8192
     deepseek_max_concurrency: int = 3
     deepseek_max_retries: int = 2
     deepseek_timeout_seconds: float = 60.0
@@ -115,6 +116,7 @@ class Settings:
                 raise ValueError(f"{name} must be positive")
         for name in (
             "correction_rounds",
+            "gemini_min_request_interval_seconds",
             "gemini_max_retries",
             "deepseek_max_retries",
             "prism_max_retries",
@@ -154,6 +156,8 @@ class Settings:
             "generation_provider": "gemini",
             "generation_model": self.model,
             "generation_fallback_model": self.fallback_model,
+            "gemini_max_concurrency": self.gemini_max_concurrency,
+            "gemini_min_request_interval_seconds": self.gemini_min_request_interval_seconds,
             "reasoning_provider": "sarvam",
             "reasoning_model": self.deepseek_model,
             "deepseek_base_url": self.deepseek_base_url,
@@ -178,10 +182,13 @@ class Settings:
             api_key=(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY", ""))
             if include_secrets
             else "",
-            model=os.getenv("GEMINI_MODEL", "gemma-4-31b-it"),
+            model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
             fallback_model=os.getenv("GEMINI_FALLBACK_MODEL", "gemma-4-26b-a4b-it"),
             verify_model=os.getenv("GEMINI_VERIFY_MODEL", ""),
-            gemini_max_concurrency=int(os.getenv("GEMINI_MAX_CONCURRENCY", "2")),
+            gemini_max_concurrency=int(os.getenv("GEMINI_MAX_CONCURRENCY", "1")),
+            gemini_min_request_interval_seconds=float(
+                os.getenv("GEMINI_MIN_REQUEST_INTERVAL_SECONDS", "4")
+            ),
             gemini_max_retries=int(os.getenv("GEMINI_MAX_RETRIES", "2")),
             gemini_timeout_seconds=float(os.getenv("GEMINI_TIMEOUT_SECONDS", "60")),
             sarvam_api_key=(
@@ -192,7 +199,7 @@ class Settings:
             deepseek_model=os.getenv("DEEPSEEK_MODEL", "deepseekv4.1-flash-1017"),
             deepseek_base_url=os.getenv("DEEPSEEK_BASE_URL", "https://api.sarvam.ai/v2"),
             deepseek_reasoning_effort=effort,  # type: ignore[arg-type]
-            deepseek_max_tokens=int(os.getenv("DEEPSEEK_MAX_TOKENS", "4096")),
+            deepseek_max_tokens=int(os.getenv("DEEPSEEK_MAX_TOKENS", "8192")),
             deepseek_max_concurrency=int(os.getenv("DEEPSEEK_MAX_CONCURRENCY", "3")),
             deepseek_max_retries=int(os.getenv("DEEPSEEK_MAX_RETRIES", "2")),
             deepseek_timeout_seconds=float(os.getenv("DEEPSEEK_TIMEOUT_SECONDS", "60")),

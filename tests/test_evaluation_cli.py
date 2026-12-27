@@ -22,14 +22,20 @@ def test_keyword_metric_is_literal():
 
 
 def test_doctor_does_not_need_key_or_models(monkeypatch, capsys):
+    monkeypatch.setattr("rag.config.load_dotenv", lambda **kwargs: False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
+    monkeypatch.delenv("SARVAM_SUBSCRIPTION_KEY", raising=False)
     assert main(["doctor"]) == 0
     assert '"gemini_key_configured": false' in capsys.readouterr().out
 
 
 def test_missing_key_fails_before_model_download(monkeypatch, capsys):
+    monkeypatch.setattr("rag.config.load_dotenv", lambda **kwargs: False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
+    monkeypatch.delenv("SARVAM_SUBSCRIPTION_KEY", raising=False)
     assert main(["ask", "test"]) == 2
     assert "Set GEMINI_API_KEY" in capsys.readouterr().err

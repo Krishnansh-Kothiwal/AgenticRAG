@@ -113,16 +113,21 @@ def save_json(path: Path, data):
 
 
 def _build_brain(settings: Settings):
-    """Build MultiModelBrain when both keys exist; otherwise raise clear error."""
+    """Build MultiModelBrain using explicit Gemini + Sarvam credentials (never silent Gemini-only)."""
+    from .credentials import CredentialError
+
+    missing = []
     if not settings.api_key:
-        raise ValueError("Set GEMINI_API_KEY in .env or Streamlit Secrets.")
-    if settings.sarvam_api_key:
-        from .llm import MultiModelBrain
+        missing.append("GEMINI_API_KEY")
+    if not settings.sarvam_api_key:
+        missing.append("SARVAM_API_KEY")
+    if missing:
+        raise CredentialError(
+            "Set " + " and ".join(missing) + " in .env or Streamlit Secrets."
+        )
+    from .llm import MultiModelBrain
 
-        return MultiModelBrain(settings)
-    from .llm import Gemini
-
-    return Gemini(settings)
+    return MultiModelBrain(settings)
 
 
 async def _run_live_provider_check(provider: str, settings: Settings) -> dict:
@@ -213,6 +218,8 @@ def main(argv=None):
                 "sarvam_key_configured": bool(settings.sarvam_api_key),
                 "gemini_model": settings.model,
                 "gemini_fallback_model": settings.fallback_model,
+                "gemini_max_concurrency": settings.gemini_max_concurrency,
+                "gemini_min_request_interval_seconds": settings.gemini_min_request_interval_seconds,
                 "deepseek_provider": "sarvam",
                 "deepseek_model": settings.deepseek_model,
                 "deepseek_base_url": settings.deepseek_base_url,

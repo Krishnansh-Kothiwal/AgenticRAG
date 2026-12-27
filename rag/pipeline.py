@@ -81,9 +81,19 @@ class Pipeline:
             length += size
         return result
 
-    async def run(self, question: str, mode: str = "full") -> Answer:
+    async def run(
+        self,
+        question: str,
+        mode: str = "full",
+        allowed_files: set[str] | None = None,
+    ) -> Answer:
         if not question.strip() or len(question) > 5000:
             raise ValueError("Question must contain 1–5000 characters")
+        allowed = (
+            {f.replace("\\", "/").strip() for f in allowed_files}
+            if allowed_files is not None
+            else None
+        )
         budget = Budget(self.settings)
         self._trace = []
         evidence: dict[str, Passage] = {}
@@ -163,7 +173,7 @@ class Pipeline:
                     # Independent retrieval/assessment tasks share one usage budget and deadline.
                     batch = await asyncio.gather(
                         *[
-                            self.resolve(s, results, evidence, budget, effective_mode)
+                            self.resolve(s, results, evidence, budget, effective_mode, allowed)
                             for s in ready
                         ]
                     )
@@ -243,7 +253,15 @@ class Pipeline:
                 error=message,
             )
 
-    async def resolve(self, step, results, evidence, budget, mode):
+    async def resolve(
+        self,
+        step,
+        results,
+        evidence,
+        budget,
+        mode,
+        allowed_files: set[str] | None = None,
+    ):
         dependencies = [results[x] for x in step.depends_on]
         if any(r.status != "resolved" for r in dependencies):
             self.emit("blocked", step=step.id)
@@ -271,7 +289,13 @@ class Pipeline:
                     continue
                 seen_queries.add(search.casefold())
                 search_mode = "full" if mode == "full" else mode
-                hits = await asyncio.to_thread(self.retriever.search, search, search_mode)
+                hits = (
+                    await asyncio.to_thread(
+                        self.retriever.search, search, search_mode, allowed_files=allowed_files
+                    )
+                    if allowed_files is not None
+                    else await asyncio.to_thread(self.retriever.search, search, search_mode)
+                )
                 self.emit(
                     "retrieval",
                     step=step.id,
@@ -285,6 +309,10 @@ class Pipeline:
                     local[h.passage.id] = h.passage
             if assessment is not None:
                 for request in assessment.reads:
+                    norm_req = request.file.replace("\\", "/").strip()
+                    if allowed_files is not None and norm_req not in allowed_files:
+                        self.emit("tool_error", step=step.id, tool="read_file")
+                        continue
                     try:
                         p = self.sources.read_file(request.file, request.start_line, request.limit)
                         local[p.id] = p
@@ -294,6 +322,8 @@ class Pipeline:
                 for pattern in assessment.exact_patterns:
                     try:
                         found = self.sources.grep(pattern)
+                        if allowed_files is not None:
+                            found = [p for p in found if p.file in allowed_files]
                         for p in found:
                             local[p.id] = p
                         self.emit("grep", step=step.id, pattern=pattern, hits=len(found))
@@ -409,18 +439,33 @@ class Pipeline:
             return p.model_dump()
 
         visible_steps = []
+        verified_findings = []
+        verified_evidence_ids: list[str] = []
+        seen_verified_ids: set[str] = set()
         for step in steps:
             item = step.model_dump()
-            item["findings"] = [
+            kept = [
                 c.model_dump()
                 for c in step.findings
                 if all(x.evidence_id in visible for x in c.citations)
             ]
+            item["findings"] = kept
             visible_steps.append(item)
+            for finding in kept:
+                verified_findings.append({"step_id": step.step_id, **finding})
+                for cit in finding["citations"]:
+                    eid = cit["evidence_id"]
+                    if eid not in seen_verified_ids:
+                        seen_verified_ids.add(eid)
+                        verified_evidence_ids.append(eid)
         payload = {
             "question": question,
             "evidence": packet,
             "steps": visible_steps,
+            "verified_evidence_ledger": {
+                "verified_evidence_ids": verified_evidence_ids,
+                "verified_findings": verified_findings,
+            },
         }
         accepted = []
         errors = {}

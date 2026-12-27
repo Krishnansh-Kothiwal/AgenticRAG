@@ -1,9 +1,10 @@
 """Provider abstraction, Sarvam Token Factory, stage routing, truncation, and error-sanitization tests."""
 
 import asyncio
+import json
 
 import pytest
-from pydantic_ai.messages import ModelResponse, ToolCallPart
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.usage import RequestUsage
 
@@ -17,8 +18,14 @@ from rag.schemas import Coverage, Draft, Plan, Verification
 
 def _fn_model(payload_fn, input_tokens=12, output_tokens=8, finish_reason="stop"):
     def respond(messages, info):
+        data = payload_fn(messages, info)
+        part = (
+            ToolCallPart(info.output_tools[0].name, data)
+            if info.output_tools
+            else TextPart(json.dumps(data))
+        )
         return ModelResponse(
-            parts=[ToolCallPart(info.output_tools[0].name, payload_fn(messages, info))],
+            parts=[part],
             usage=RequestUsage(input_tokens=input_tokens, output_tokens=output_tokens),
             finish_reason=finish_reason,
         )
@@ -51,7 +58,7 @@ def test_stage_assignment_routes_generation_to_gemini_and_reasoning_to_sarvam(se
         brain.provider_for("nonexistent_stage")
 
     info = brain.model_info()
-    assert info["generation"]["model"] == "gemma-4-31b-it"
+    assert info["generation"]["model"] == "gemini-3.5-flash-lite"
     assert info["reasoning"]["provider"] == "sarvam"
     assert info["reasoning"]["model"] == "deepseekv4.1-flash-1017"
     assert info["reasoning"]["base_url"] == "https://api.sarvam.ai/v2"
@@ -93,6 +100,7 @@ async def test_multi_model_tracks_usage_and_sarvam_reference_cost(settings):
     assert report["by_provider"]["gemini"]["input_tokens"] == 100
     assert report["estimated_cost_usd"] == pytest.approx(
         estimate_cost_usd("deepseekv4.1-flash-1017", 1000, 500)
+        + estimate_cost_usd("gemini-3.5-flash-lite", 100, 50)
     )
     assert estimate_cost_inr("deepseekv4.1-flash-1017", 1_000_000, 0) == pytest.approx(14.0)
     assert estimate_cost_inr("sarvam-prism", 1_000_000, 0) == pytest.approx(4.0)

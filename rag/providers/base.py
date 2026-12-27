@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from pydantic_ai import Agent, UsageLimits
+from pydantic_ai import Agent, PromptedOutput, UsageLimits
 from pydantic_ai.capabilities import ModelFallback, RetryOnModelErrors
 from pydantic_ai.usage import RunUsage
 
@@ -55,6 +55,7 @@ class ProviderError(RuntimeError):
 #   - Sarvam Prism sarvam-prism: INR 4/1M input (~$0.043), INR 0/1M output (excl. GST).
 _INR_PER_USD_REF = 94.0
 _REFERENCE_PRICING_USD_PER_1M: dict[str, tuple[float, float]] = {
+    "gemini-3.5-flash-lite": (0.30, 2.50),
     "gemma-4-31b-it": (0.0, 0.0),
     "gemma-4-26b-a4b-it": (0.0, 0.0),
     "deepseekv4.1-flash-1017": (14.0 / _INR_PER_USD_REF, 55.0 / _INR_PER_USD_REF),
@@ -241,10 +242,16 @@ For corrections propose specific queries, literal exact_patterns, or bounded rea
 Markdown files. Use the available file catalog; do not guess nonexistent filenames.
 Contradictions must be reported even if a plausible explanation exists. Do not invent a resolution.
 If arithmetic is needed, retrieve its inputs; the final synthesis has a Python calculator.""",
-    "synthesize": """Answer the ORIGINAL question using atomic, self-contained claims.
+    "synthesize": """Answer the ORIGINAL question directly and concisely using atomic, self-contained claims.
+Lead with a claim that explicitly gives the direct answer asked for (for yes/no questions start with
+"Yes," or "No,"; for entity/number/date/term questions state the exact name, term, or value requested),
+citing the verified evidence that establishes it.
 Return claims only, each with source citations; no unsupported introduction or conclusion.
-Prioritize the requested answer. Supported arithmetic must use calculate tool with evidence IDs
-for its inputs; cite the returned calculation evidence. Do not perform numerical arithmetic yourself.
+Supported arithmetic must use calculate tool with evidence IDs for its inputs; cite the returned
+calculation evidence. Do not perform numerical arithmetic yourself.
+When verified_evidence_ledger is provided, preserve and cite every verified finding and its
+original citation that supports part of the answer; never combine facts from multiple steps while
+dropping a prerequisite step's source citation.
 If prior_draft and feedback are given, repair those errors without losing supported claims.
 When evidence conflicts, explicitly describe each source's position with citations; do not
 silently choose one or claim the conflict has been resolved. Omit facts that remain unsupported.
@@ -333,9 +340,15 @@ async def run_pydantic_ai_stage(
     else:
         instructions = COMMON + PROMPTS[stage]
 
+    effective_output = (
+        PromptedOutput(output_type)
+        if provider_name == "gemini" and stage == "synthesize"
+        else output_type
+    )
+
     agent = Agent(
         model,
-        output_type=output_type,
+        output_type=effective_output,
         instructions=instructions,
         tools=list(tools),
         retries=1,

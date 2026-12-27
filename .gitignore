@@ -4,6 +4,8 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .rag-index/
+.rag-index-*/
+datasets/
 runs/
 *.egg-info/
 dist/

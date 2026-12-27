@@ -35,17 +35,40 @@ class Retriever:
         # Keep common-only matches searchable even in tiny corpora with negative IDF.
         self.bm25.idf = {t: max(v, 1e-6) for t, v in self.bm25.idf.items()}
 
-    def search(self, query: str, mode: str = "full", limit: int | None = None) -> list[Hit]:
+    def search(
+        self,
+        query: str,
+        mode: str = "full",
+        limit: int | None = None,
+        allowed_files: set[str] | None = None,
+    ) -> list[Hit]:
         if mode not in {"dense", "bm25", "hybrid", "rerank", "full"}:
             raise ValueError("Unknown retrieval mode")
         if not query.strip() or len(query) > 3000:
             raise ValueError("Query must contain 1–3000 characters")
+        allowed = (
+            {f.replace("\\", "/").strip() for f in allowed_files}
+            if allowed_files is not None
+            else None
+        )
         k = self.settings.retrieval_k
-        dense = self.index.dense(query, k) if mode != "bm25" else []
+        if mode == "bm25":
+            dense = []
+        elif allowed is not None:
+            pool_k = min(len(self.ids), max(k * 5, 100)) if self.ids else k
+            dense = [
+                i for i in self.index.dense(query, pool_k) if self.by_id[i].file in allowed
+            ][:k]
+        else:
+            dense = self.index.dense(query, k)
         scores = self.bm25.get_scores(tokenize(query)) if mode != "dense" else []
         # Do not fill a no-match lexical query with arbitrary zero-score passages.
         lexical = sorted(
-            ((i, float(s)) for i, s in zip(self.ids, scores, strict=mode != "dense") if s > 0),
+            (
+                (i, float(s))
+                for i, s in zip(self.ids, scores, strict=mode != "dense")
+                if s > 0 and (allowed is None or self.by_id[i].file in allowed)
+            ),
             key=lambda x: (-x[1], x[0]),
         )[:k]
         bm25 = [i for i, _ in lexical]

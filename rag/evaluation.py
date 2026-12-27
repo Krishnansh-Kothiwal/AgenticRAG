@@ -249,9 +249,21 @@ async def evaluate(
                 "question": row["question"],
                 "execution_mode": execution_mode,
             }
+            allowed_files = (
+                set(row["candidate_files"]) if row.get("candidate_files") else None
+            )
             if mode != "grep":
                 search_mode = "rerank" if mode in {"full", "adaptive"} else mode
-                hits = await asyncio.to_thread(retriever.search, row["question"], search_mode)
+                hits = (
+                    await asyncio.to_thread(
+                        retriever.search,
+                        row["question"],
+                        search_mode,
+                        allowed_files=allowed_files,
+                    )
+                    if allowed_files is not None
+                    else await asyncio.to_thread(retriever.search, row["question"], search_mode)
+                )
                 result["retrieval"] = ranking_metrics(hits, row.get("gold", []))
                 result["retrieved_ids"] = [h.passage.id for h in hits]
                 result["retrieval_seconds"] = time.monotonic() - started
@@ -259,9 +271,12 @@ async def evaluate(
                 if mode == "grep":
                     answer = await run_baseline(row["question"], settings, brain)
                 else:
-                    answer = await Pipeline(
-                        settings, retriever, brain, router=router
-                    ).run(row["question"], mode)
+                    pipe = Pipeline(settings, retriever, brain, router=router)
+                    answer = (
+                        await pipe.run(row["question"], mode, allowed_files=allowed_files)
+                        if allowed_files is not None
+                        else await pipe.run(row["question"], mode)
+                    )
                 result["answer"] = answer.model_dump()
                 text = (
                     answer.direct_answer
