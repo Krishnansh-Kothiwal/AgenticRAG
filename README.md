@@ -1,6 +1,8 @@
 # AgenticRAG v2
 
-A production-oriented, multi-model, adaptive Agentic RAG application evolving the original `gemini-agentic-rag` baseline while preserving every working retrieval, DAG-planning, corrective-retrieval, and deterministic citation-verification guarantee.
+A production-oriented, multi-model, adaptive Agentic RAG application combining **Gemma 4 31B** (Google Gemini API) for final generation/synthesis with **DeepSeek V4.1 Flash** (Sarvam Token Factory V2) for reasoning, planning, assessment, and semantic verification, plus optional **Sarvam Prism** for initial retrieval-policy selection.
+
+MCP, LangChain, and LangGraph are intentionally excluded from this release. A minimal evidence-source abstraction ([`rag/evidence.py`](rag/evidence.py)) and provenance fields on `Passage` keep the architecture ready for future external sources without rewriting the controller.
 
 ## Architecture
 
@@ -9,116 +11,95 @@ flowchart TD
     U[User Question] --> POL["Policy Router\n(Optional Sarvam Prism -> DeepSeek fallback)"]
     POL -->|DIRECT & allow_direct_answers=true| GEN_D["Gemma 4 31B\nDirect Answer (no fake citations)"]
     POL -->|SINGLE_HOP| RET["Hybrid Retrieval\n(Dense Qdrant + BM25 + RRF + Cross-Encoder)"]
-    POL -->|MULTI_HOP| PLAN["DeepSeek V4.1 Flash\nDependency DAG Planner"]
+    POL -->|MULTI_HOP| PLAN["DeepSeek V4.1 Flash (Sarvam V2)\nDependency DAG Planner"]
     PLAN --> RET
-    POL -->|needs_external_evidence & MCP enabled| MCP["Optional Read-Only MCP\n(Fetch + Git + Bounded Repo Tools)"]
-    MCP --> EXT["External Evidence Store\n(URI, tool, timestamp, SHA-256, untrusted=true)"]
-    RET --> ASSESS["DeepSeek V4.1 Flash\nEvidence Sufficiency Assessment"]
-    EXT --> ASSESS
+    RET --> ASSESS["DeepSeek V4.1 Flash (Sarvam V2)\nEvidence Sufficiency Assessment"]
     ASSESS -->|Missing / Conflicting in MULTI_HOP| CORR["Targeted Queries, Literal Grep, Bounded Reads"]
     CORR -->|Within correction_rounds| RET
-    ASSESS -->|Verified Findings| SYN["Gemma 4 31B\nAnswer Synthesis + Python Calculator"]
+    ASSESS -->|Verified Findings| SYN["Gemma 4 31B (Gemini)\nAnswer Synthesis + Python Calculator"]
     SYN --> VER["Deterministic Quote/Hash/Line Check\n+ DeepSeek Semantic Claim Verification"]
     VER -->|Repair once| SYN
     VER --> COV["DeepSeek Coverage Check & Final Answer"]
 ```
 
-## Model Routing
+## Model & Provider Routing
 
-| Provider | Model ID | Responsibilities |
-| --- | --- | --- |
-| Google Gemini API | `gemma-4-31b-it` (same-provider fallback: `gemma-4-26b-a4b-it`) | `synthesize`, optional `direct` answer generation |
-| DeepSeek API | `deepseek-flash` (DeepSeek V4.1 Flash) | `plan`, `assess`, `verify`, `coverage`, `baseline`, `route` (fallback) |
-| Sarvam AI (optional, direct HTTPX) | `sarvam-prism` (`POST /v2/systemone`) | Specialist retrieval-policy router (`DIRECT` / `SINGLE_HOP` / `MULTI_HOP`) |
-| Local CPU (zero API cost) | `all-MiniLM-L6-v2` + `ms-marco-MiniLM-L6-v2` | Embeddings, cross-encoder reranking |
+| Provider | Model ID | Credential | Responsibilities |
+| --- | --- | --- | --- |
+| Google Gemini API | `gemma-4-31b-it` (fallback: `gemma-4-26b-a4b-it`) | `GEMINI_API_KEY` | `synthesize`, optional `direct` answer generation |
+| Sarvam Token Factory V2 | `deepseekv4.1-flash-1017` (`https://api.sarvam.ai/v2`) | `SARVAM_API_KEY` | `plan`, `assess`, `verify`, `coverage`, `baseline`, `route` (fallback), optional `judge` |
+| Sarvam Decisions API (optional, HTTPX) | `sarvam-prism` (`https://api.sarvam.ai/v2/systemone`) | `SARVAM_API_KEY` | Specialist retrieval-policy router (`DIRECT` / `SINGLE_HOP` / `MULTI_HOP`) |
+| Local CPU (zero API cost) | `all-MiniLM-L6-v2` + `ms-marco-MiniLM-L6-v2` | None | Dense embeddings & cross-encoder reranking |
 
-`GEMINI_VERIFY_MODEL` is retained temporarily in `Settings` as a deprecated compatibility option and is **not** used by the default multi-model routing (`verify` runs on DeepSeek V4.1 Flash alongside deterministic Python checks). Providers never silently cross-fall back to a different vendor.
+`DEEPSEEK_REASONING_EFFORT` defaults to `low` (configurable: `none`, `low`, `high`, `max`) with `DEEPSEEK_MAX_TOKENS=4096`. Truncated responses (`finish_reason == "length"`) raise an explicit `ProviderError` instead of silently accepting partial structured output. Providers never silently cross-fallback to a different vendor.
 
-## Why LangChain & LangGraph Were Rejected
+## Why LangChain, LangGraph & MCP Were Excluded
 
-After auditing the existing repository:
-
-- **Document loading & splitting:** `rag/ingest.py` and `rag/tools.py` already implement heading-aware, token-bounded chunking preserving exact character/line offsets, SHA-256 hashes, and symlink/traversal safety. LangChain splitters do not offer stronger provenance invariants here.
-- **Orchestration:** `rag/pipeline.py` is a ~350-line typed, bounded DAG controller with shared usage budgets and zero hidden loops. Replacing it with LangGraph would add complexity without improving determinism or reliability.
-- **LLM providers:** `pydantic-ai-slim[google,openai]` already handles typed structured outputs, tool calling, retries, and unified `RunUsage` tracking across both Gemini and DeepSeek.
-- **Decision routing & MCP:** Direct `httpx` for Sarvam Prism (zero SDK bloat) and the official `mcp` Python SDK (optional extra) are cleaner and easier to audit.
-
-Accordingly, **zero LangChain or LangGraph dependencies were added**.
+- **LangChain / LangGraph:** `rag/ingest.py`, `rag/tools.py`, `rag/pipeline.py`, and `pydantic-ai-slim[google,openai]` already provide heading-aware provenance-preserving chunking, bounded DAG orchestration, structured outputs, tool calling, retries, and shared `RunUsage` budgets. Adding LangChain/LangGraph would increase complexity without improving determinism or reliability.
+- **MCP:** Deferred for this release so core multi-model adaptive RAG and benchmark readiness stay simple and auditable. `rag/evidence.py` keeps the controller extensible for future external evidence sources.
 
 ## Credential Security (Default vs BYOK)
 
-- **Default mode:** Uses server-side `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, and optional `SARVAM_API_KEY` from environment or Streamlit Secrets. Secrets are **never** placed in frontend inputs, logs, exception bodies, or traces.
-- **BYOK mode:** Users enter their own Gemini (required), DeepSeek (required), and optional Sarvam keys in Streamlit password inputs.
-  - Missing Gemini or DeepSeek keys raise an explicit `CredentialError`.
-  - **Never** falls back from BYOK to platform credentials (including Sarvam Prism: if omitted in BYOK, routing falls back to the user's DeepSeek key).
-  - `os.environ` is **never mutated** with session credentials.
-  - `@st.cache_resource` caches **only** secret-free local retrieval models and index (`Settings.from_env(include_secrets=False)`).
-  - `rag/credentials.py` (`redact_secrets`) strips API keys, `AIza...`, `sk-...`, bearer tokens, and auth headers from diagnostics and UI traces.
-
-## Optional MCP Integration (Read-Only, Fail-Closed)
-
-Install optional MCP dependencies when needed:
-
-```bash
-uv sync --extra mcp
-```
-
-- **Fetch MCP (`mcp-server-fetch`):** Disabled (fail-closed) unless `MCP_FETCH_ALLOWED_DOMAINS` (or the Streamlit session allowlist) is explicitly set. Enforces HTTP/HTTPS only, rejects embedded URL credentials, blocks private/loopback/link-local/metadata IPs (IPv4/IPv6 + DNS resolution check), revalidates redirects, enforces timeouts and response-size limits.
-- **Git MCP (`mcp-server-git`):** Strictly allowlisted to read-only tools only: `git_status`, `git_log`, `git_diff`, `git_diff_staged`, `git_diff_unstaged`, `git_show`. Write tools (`git_commit`, `git_add`, `git_reset`, `git_checkout`, `git_branch`) are blocked.
-- **Bounded Local Repo Tools (`rag/mcp/repo.py`):** Paired with Git MCP for working-tree file reading and literal substring search (root-allowlisted, rejects symlinks/traversal/`.git`/`.env`/`*.pem`/`*.key`, size & result caps, no shell).
-- **Provenance:** External evidence is tagged `mcp_fetch`, `git_committed`, or `repo_working_tree` with URI, server/tool identity, UTC retrieval timestamp, SHA-256 content hash, and `untrusted=True`. `rag/verification.py` deterministically verifies quotes and hashes against the captured snapshot in `ExternalEvidenceStore`.
+- **Default mode:** Uses server-side `GEMINI_API_KEY` and `SARVAM_API_KEY` (`SARVAM_API_KEY` authenticates both DeepSeek Token Factory and optional Prism). Secrets are never displayed in frontend inputs, logs, exception traces, URLs, or execution traces.
+- **BYOK mode:** Users enter their own Gemini API key and Sarvam API key (both required). The user's Sarvam key authenticates both DeepSeek and optional Prism.
+  - Missing credentials raise an explicit `CredentialError`.
+  - **Never** falls back from BYOK to platform credentials.
+  - `os.environ` is **never mutated**.
+  - `@st.cache_resource` caches **only** secret-free local retrieval models/index (`Settings.from_env(include_secrets=False)`).
+  - `rag/credentials.py` (`redact_secrets`) strips API keys, `AIza...`, `sk-...`/`sk_...`, bearer tokens, and auth headers from diagnostics and UI traces.
 
 ## Setup & Exact Commands
 
 ```powershell
-# Install core dependencies (includes pydantic-ai-slim[google,openai] and httpx)
+# Inside gemini-agentic-rag/
 uv sync
 
-# Optional: include MCP SDK and reference Fetch/Git servers
-uv sync --extra mcp
-
-# Configure server-side secrets (never commit .env)
+# Copy template only if you do not already have a .env file
 Copy-Item .env.example .env
 
 # Check configuration (no API calls or model downloads)
 uv run rag doctor
 
-# Build local Markdown index
+# Build or rebuild the local Markdown index
 uv run rag ingest
 
-# Run the Streamlit UI (Default or BYOK mode with full execution traces)
+# Launch the Streamlit UI (Default or BYOK mode with full execution traces)
 uv run streamlit run streamlit_app.py
 
 # Ask via CLI
 uv run rag ask "Why does our nightly deploy job run at 03:47 UTC specifically?" --mode adaptive
 uv run rag ask "What is the time complexity of binary search?" --mode adaptive --allow-direct
-uv run rag ask "Why does our nightly deploy run at 03:47 UTC?" --mode adaptive --enable-prism
+uv run rag ask "Why does our nightly deploy run at 03:47 UTC?" --mode adaptive --enable-prism --reasoning-effort low
 ```
 
-## Evaluation & Live Provider Checks
+## Testing & Benchmark Readiness
 
-The original `evals/questions.jsonl` and `evals/results/retrieval-evaluation.json` are preserved unchanged. A separate v2 dataset (`evals/v2_questions.jsonl`) covers `DIRECT`, `SINGLE_HOP`, `MULTI_HOP`, conflicting evidence, missing evidence, MCP failure/Git inspection, verification failures, and abstention.
+Three separate datasets are supported cleanly:
+- `evals/questions.jsonl` — original 21-question baseline (preserved untouched, along with `evals/results/retrieval-evaluation.json`).
+- `evals/v2_questions.jsonl` — 13-question development/regression dataset (`DIRECT`, `SINGLE_HOP`, `MULTI_HOP`, conflict, missing, verification failure, abstention).
+- **Future 100-question benchmark:** supply via `--dataset path/to/benchmark.jsonl --notes path/to/corpus --index path/to/index` (optional `expected_answer` unlocks deterministic `exact_match` and `token_f1`).
 
 ```powershell
-# Local test suite (uses mocked HTTP/SDK transports; no API keys required)
+# Deterministic mocked test suite (no API keys required)
 uv run --group dev pytest -q
 uv run --group dev ruff check rag tests scripts streamlit_app.py
 
 # Retrieval-only evaluation (no API calls)
 uv run rag evaluate --modes dense bm25 hybrid rerank --output runs/retrieval-evaluation.json
 
-# Live provider smoke checks (require real API keys in .env)
+# Live provider smoke checks (uses keys in .env; never prints keys)
 uv run rag eval-provider --provider gemini --output runs/live-gemini.json
 uv run rag eval-provider --provider deepseek --output runs/live-deepseek.json
 uv run rag eval-provider --provider prism --output runs/live-prism.json
 
-# Live Prism vs DeepSeek-only routing comparison (require real API keys in .env)
+# Live Prism vs DeepSeek-only routing comparison
 uv run rag eval-routing --dataset evals/v2_questions.jsonl --output runs/routing-comparison.json
 
-# Live end-to-end ablation (paid API calls)
-uv run rag evaluate --dataset evals/v2_questions.jsonl --answers --modes dense hybrid rerank full adaptive --output runs/v2-answer-evaluation.json
+# Live end-to-end ablation (+ optional separate LLM judge scores)
+uv run rag evaluate --dataset evals/v2_questions.jsonl --answers --modes dense hybrid rerank full adaptive --output runs/v2-eval.json
+uv run rag evaluate --dataset evals/v2_questions.jsonl --answers --judge --modes adaptive --output runs/v2-eval-judged.json
 ```
 
-> **Note on mocked vs. live results:** All provider, MCP, Prism, and adaptive pipeline tests in `tests/` execute against **mocked transports/models** because no live API keys are stored in this workspace. No live Gemini/Gemma, DeepSeek, or Sarvam Prism benchmark scores are claimed until you run the live CLI commands above with your own keys.
+Deterministic metrics (`exact_match`, `token_f1`, `answer_keyword_coverage`, retrieval precision/recall/MRR/nDCG, citation integrity, `faithfulness_proxy`, policy/planner/sufficiency/corrective/abstention accuracy, latency, calls, tokens, estimated cost) are always stored separately from optional `--judge` scores (`judge_scores` / `judge_summary`).
 
 Original project attribution: Dave Ebbelaar's `ai-cookbook/knowledge/agentic-rag` (MIT license retained in `LICENSE`).

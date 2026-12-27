@@ -1,4 +1,4 @@
-"""Streamlit UI for Agentic RAG v2 — credential-safe with full execution observability."""
+"""Streamlit UI for Agentic RAG v2 — Default/BYOK safe with full execution observability."""
 
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ from rag.baseline import run_baseline
 from rag.config import Settings
 from rag.credentials import CredentialError, redact_secrets, resolve_credentials
 from rag.llm import MultiModelBrain
-from rag.mcp import ExternalEvidenceStore, MCPManager, is_mcp_sdk_available
 from rag.models import Embedder, Reranker
 from rag.pipeline import Pipeline
 from rag.providers.prism import PrismClient
@@ -32,9 +31,7 @@ _SAFE_FILENAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._\-]{0,80}\.md$")
 
 SOURCE_TYPE_BADGES = {
     "local": "Local Note",
-    "mcp_fetch": "MCP Fetch (External)",
-    "git_committed": "Git MCP (Committed)",
-    "repo_working_tree": "Repo (Working Tree)",
+    "external": "External Snapshot",
     "calculation": "Python Calculation",
 }
 
@@ -75,10 +72,6 @@ def _scrub_for_display(obj, secrets: tuple[str, ...]):
     return obj
 
 
-def _parse_csv(text: str) -> tuple[str, ...]:
-    return tuple(item.strip() for item in text.split(",") if item.strip())
-
-
 def _render_answer(answer, session_settings: Settings, secret_values: tuple[str, ...]) -> None:
     status_messages = {
         "answered": ("success", "Answered — all planned requirements verified against evidence."),
@@ -96,7 +89,6 @@ def _render_answer(answer, session_settings: Settings, secret_values: tuple[str,
     level, headline = status_messages.get(answer.status, ("info", f"Status: {answer.status}"))
     getattr(st, level)(f"**{answer.status.upper()}**: {headline}")
 
-    # Top-level metrics bar
     usage = answer.usage or {}
     c1, c2, c3, c4, c5 = st.columns(5)
     c1.metric("Credential Mode", session_settings.credential_mode.upper())
@@ -105,7 +97,6 @@ def _render_answer(answer, session_settings: Settings, secret_values: tuple[str,
     c4.metric("Latency (s)", usage.get("elapsed_seconds", 0.0))
     c5.metric("Est. Cost (USD)", f"${usage.get('estimated_cost_usd', 0.0):.5f}")
 
-    # Fallback indicator banner
     policy = answer.policy_decision or {}
     if policy.get("fallback_used"):
         st.warning(
@@ -113,7 +104,6 @@ def _render_answer(answer, session_settings: Settings, secret_values: tuple[str,
             f"(`{policy.get('fallback_reason')}`). Routed by `{policy.get('source')}`."
         )
 
-    # Main answer content
     if answer.status == "direct" and answer.direct_answer:
         st.subheader("Direct Answer (Ungrounded)")
         st.markdown(_scrub_for_display(answer.direct_answer, secret_values))
@@ -128,10 +118,7 @@ def _render_answer(answer, session_settings: Settings, secret_values: tuple[str,
                     continue
                 badge = SOURCE_TYPE_BADGES.get(passage.source_type, passage.source_type)
                 loc = passage.uri or passage.file
-                st.caption(
-                    f"[{badge}] `{loc}:{citation.start_line}-{citation.end_line}`"
-                    + (f" via `{passage.server_name}/{passage.tool_name}`" if passage.tool_name else "")
-                )
+                st.caption(f"[{badge}] `{loc}:{citation.start_line}-{citation.end_line}`")
                 st.info(f"> {_scrub_for_display(citation.quote, secret_values)}")
                 if passage.kind == "calculation" and passage.derived_from:
                     inputs = [by_id[i].file for i in passage.derived_from if i in by_id]
@@ -143,7 +130,6 @@ def _render_answer(answer, session_settings: Settings, secret_values: tuple[str,
     if answer.error:
         st.error(_scrub_for_display(answer.error, secret_values))
 
-    # Detailed collapsible observability traces
     st.divider()
     st.subheader("Execution Observability")
 
@@ -152,6 +138,7 @@ def _render_answer(answer, session_settings: Settings, secret_values: tuple[str,
             _scrub_for_display(
                 {
                     "public_config": session_settings.public_summary(),
+                    "credential_status": session_settings.credentials().status_summary(),
                     "model_routing": answer.model_info,
                     "policy_decision": answer.policy_decision,
                 },
@@ -189,13 +176,23 @@ def _render_answer(answer, session_settings: Settings, secret_values: tuple[str,
                 )
 
     with st.expander("4. Evidence Sufficiency & Corrective Retrieval", expanded=False):
-        assess_events = [e for e in answer.trace if e.get("event") in {"assessment", "read", "grep", "stop", "blocked"}]
+        assess_events = [
+            e
+            for e in answer.trace
+            if e.get("event") in {"assessment", "read", "grep", "stop", "blocked"}
+        ]
         if assess_events:
             for ev in assess_events:
                 kind = ev.get("event")
                 if kind == "assessment":
                     status = ev.get("status")
-                    icon = "OK" if status == "sufficient" else "GAP" if status == "missing" else "CONFLICT"
+                    icon = (
+                        "OK"
+                        if status == "sufficient"
+                        else "GAP"
+                        if status == "missing"
+                        else "CONFLICT"
+                    )
                     st.markdown(
                         f"- [{icon}] Step `{ev.get('step')}` Round `{ev.get('round')}`: `{status}` "
                         f"| missing={ev.get('missing')} | conflicts={ev.get('conflicts')}"
@@ -207,17 +204,7 @@ def _render_answer(answer, session_settings: Settings, secret_values: tuple[str,
         else:
             st.caption("No assessment or corrective events recorded.")
 
-    with st.expander("5. MCP Tool Calls", expanded=False):
-        if answer.mcp_calls:
-            for call in answer.mcp_calls:
-                marker = "OK" if call.get("ok") else "FAILED"
-                st.markdown(f"- [{marker}] `{call.get('server')}/{call.get('tool')}` — `{call.get('uri', '')}`")
-                if not call.get("ok"):
-                    st.caption(f"Error: {call.get('error_type')} — {call.get('reason', '')}")
-        else:
-            st.caption("No MCP tool calls executed.")
-
-    with st.expander("6. Claim Verification & Rejected Claims", expanded=False):
+    with st.expander("5. Claim Verification & Rejected Claims", expanded=False):
         ver_events = [e for e in answer.trace if e.get("event") == "verification"]
         if ver_events:
             for ev in ver_events:
@@ -231,17 +218,19 @@ def _render_answer(answer, session_settings: Settings, secret_values: tuple[str,
         else:
             st.caption("No claim verification events recorded.")
 
-    with st.expander("7. Latency, Token Usage & Cost Breakdown", expanded=False):
+    with st.expander("6. Latency, Token Usage & Cost Breakdown", expanded=False):
         if usage.get("by_provider"):
             st.json(_scrub_for_display(usage["by_provider"], secret_values))
         st.json(_scrub_for_display(usage, secret_values))
 
-    with st.expander("8. Full Event Trace (Secret-Free)", expanded=False):
+    with st.expander("7. Full Event Trace (Secret-Free)", expanded=False):
         st.json(_scrub_for_display(answer.trace, secret_values))
 
 
 st.title("Agentic RAG v2")
-st.caption("Multi-model (Gemma 4 31B + DeepSeek V4.1 Flash + optional Sarvam Prism) evidence-verified RAG")
+st.caption(
+    "Multi-model evidence-verified RAG — Gemma 4 31B (Gemini) + DeepSeek V4.1 Flash (Sarvam Token Factory) + optional Sarvam Prism"
+)
 
 base_cfg = Settings.from_env(include_secrets=False)
 
@@ -255,11 +244,10 @@ with st.sidebar:
     )
 
     user_gemini_key = ""
-    user_deepseek_key = ""
     user_sarvam_key = ""
 
     if credential_mode == "default":
-        st.info("Active: **Default** (server-side keys only; never displayed in frontend).")
+        st.info("Active: **Default** (server-side `GEMINI_API_KEY` + `SARVAM_API_KEY`; never displayed here).")
     else:
         st.warning("Active: **BYOK** — platform credentials are NEVER used as fallback.")
         user_gemini_key = st.text_input(
@@ -268,18 +256,11 @@ with st.sidebar:
             type="password",
             key="byok_gemini_key",
         )
-        user_deepseek_key = st.text_input(
-            "DeepSeek API Key (required)",
-            value="",
-            type="password",
-            key="byok_deepseek_key",
-        )
         user_sarvam_key = st.text_input(
-            "Sarvam API Key (optional)",
+            "Sarvam API Key (required — authenticates DeepSeek & Prism)",
             value="",
             type="password",
             key="byok_sarvam_key",
-            help="If omitted while Prism is enabled, routing falls back to your DeepSeek key.",
         )
 
     st.divider()
@@ -306,23 +287,12 @@ with st.sidebar:
         step=0.05,
     )
 
-    with st.expander("MCP Settings (Optional, Fail-Closed)", expanded=False):
-        st.caption(f"Optional `mcp` SDK installed: `{is_mcp_sdk_available()}`")
-        mcp_enabled = st.checkbox("Enable MCP Fetch / Git", value=base_cfg.mcp_enabled)
-        fetch_domains_input = st.text_input(
-            "Allowed Fetch Domains (CSV)",
-            value=",".join(base_cfg.mcp_fetch_allowed_domains),
-            help="Empty = external fetches blocked (fail-closed).",
-        )
-        repo_roots_input = st.text_input(
-            "Allowed Repo Roots (CSV)",
-            value=",".join(base_cfg.mcp_repo_roots),
-            help="Empty = local repo access blocked (fail-closed).",
-        )
-
     with st.expander("Models (Public Summary)", expanded=False):
-        st.markdown(f"- **Generation:** `{base_cfg.model}` (fallback: `{base_cfg.fallback_model}`)")
-        st.markdown(f"- **Reasoning:** `{base_cfg.deepseek_model}`")
+        st.markdown(f"- **Generation (Gemini):** `{base_cfg.model}` (fallback: `{base_cfg.fallback_model}`)")
+        st.markdown(
+            f"- **Reasoning (Sarvam):** `{base_cfg.deepseek_model}` "
+            f"(effort: `{base_cfg.deepseek_reasoning_effort}`, max_tokens: `{base_cfg.deepseek_max_tokens}`)"
+        )
         st.markdown(f"- **Router:** `{base_cfg.prism_model if enable_prism else base_cfg.deepseek_model}`")
 
     with st.expander("Documents & Indexing", expanded=False):
@@ -371,10 +341,9 @@ if st.button("Ask", type="primary", disabled=not question.strip()):
             credential_mode,
             platform_secrets=_read_streamlit_secrets(),
             user_gemini_key=user_gemini_key,
-            user_deepseek_key=user_deepseek_key,
             user_sarvam_key=user_sarvam_key,
             require_gemini=True,
-            require_deepseek=True,
+            require_sarvam=True,
         )
     except CredentialError as exc:
         st.error(str(exc))
@@ -385,9 +354,6 @@ if st.button("Ask", type="primary", disabled=not question.strip()):
         allow_direct_answers=allow_direct,
         enable_prism=enable_prism,
         prism_confidence_threshold=prism_threshold,
-        mcp_enabled=mcp_enabled,
-        mcp_fetch_allowed_domains=_parse_csv(fetch_domains_input),
-        mcp_repo_roots=_parse_csv(repo_roots_input),
     ).with_credentials(creds)
 
     secret_values = creds.secret_values()
@@ -402,12 +368,10 @@ if st.button("Ask", type="primary", disabled=not question.strip()):
         brain = MultiModelBrain(session_settings)
         prism_client = (
             PrismClient(session_settings)
-            if (session_settings.enable_prism and session_settings.prism_api_key)
+            if (session_settings.enable_prism and session_settings.sarvam_api_key)
             else None
         )
         router = PolicyRouter(session_settings, brain, prism_client=prism_client)
-        external_store = ExternalEvidenceStore()
-        mcp_manager = MCPManager(session_settings, external_store) if session_settings.mcp_enabled else None
 
         with st.spinner("Executing adaptive RAG pipeline..."):
             if mode == "grep":
@@ -419,8 +383,6 @@ if st.button("Ask", type="primary", disabled=not question.strip()):
                         retriever,
                         brain,
                         router=router,
-                        external_store=external_store,
-                        mcp_manager=mcp_manager,
                     ).run(question, mode=mode)
                 )
 

@@ -10,6 +10,7 @@ from collections.abc import Callable
 from typing import Any
 
 from .config import Settings
+from .evidence import EvidenceSnapshotStore
 from .llm import Budget
 from .routing import PolicyRouter
 from .schemas import (
@@ -40,8 +41,7 @@ class Pipeline:
         event: Callable | None = None,
         *,
         router: PolicyRouter | None = None,
-        external_store: Any | None = None,
-        mcp_manager: Any | None = None,
+        snapshot_store: EvidenceSnapshotStore | None = None,
     ):
         self.settings = settings
         self.retriever = retriever
@@ -49,10 +49,8 @@ class Pipeline:
         self.sources = SourceFiles(settings.notes_dir, settings.max_file_bytes)
         self.event = event or (lambda event: None)
         self.router = router
-        self.external_store = external_store
-        self.mcp_manager = mcp_manager
+        self.snapshot_store = snapshot_store
         self._trace: list[dict[str, Any]] = []
-        self._mcp_calls: list[dict[str, Any]] = []
 
     def emit(self, kind: str, **data):
         record = {"event": kind, **data}
@@ -83,42 +81,11 @@ class Pipeline:
             length += size
         return result
 
-    async def _run_mcp_if_requested(
-        self,
-        question: str,
-        policy: PolicyDecision | None,
-        evidence: dict[str, Passage],
-        budget: Budget,
-    ) -> None:
-        if (
-            self.mcp_manager is None
-            or not self.settings.mcp_enabled
-            or (policy is not None and not policy.needs_external_evidence)
-        ):
-            return
-        try:
-            passages, call_logs = await self.mcp_manager.gather_for_question(
-                question=question,
-                budget=budget,
-            )
-            for log_entry in call_logs:
-                self._mcp_calls.append(log_entry)
-                self.emit("mcp_call", **log_entry)
-            for p in passages:
-                evidence[p.id] = p
-                if self.external_store is not None:
-                    self.external_store.register(p)
-        except Exception as exc:
-            entry = {"ok": False, "error_type": type(exc).__name__, "tool": "mcp_manager"}
-            self._mcp_calls.append(entry)
-            self.emit("mcp_error", **entry)
-
     async def run(self, question: str, mode: str = "full") -> Answer:
         if not question.strip() or len(question) > 5000:
             raise ValueError("Question must contain 1–5000 characters")
         budget = Budget(self.settings)
         self._trace = []
-        self._mcp_calls = []
         evidence: dict[str, Passage] = {}
         results: dict[str, StepResult] = {}
         plan = None
@@ -155,7 +122,6 @@ class Pipeline:
                             claims=[],
                             evidence=[],
                             policy_decision=policy.model_dump(),
-                            mcp_calls=list(self._mcp_calls),
                             trace=list(self._trace),
                             model_info=self._model_info(),
                             usage=budget.report(),
@@ -175,9 +141,6 @@ class Pipeline:
                         active_strategy = "single_hop"
 
                 self.retriever.index.assert_fresh()
-
-                if policy is not None and policy.needs_external_evidence:
-                    await self._run_mcp_if_requested(question, policy, evidence, budget)
 
                 if effective_mode == "full":
                     plan = await self.brain.complete(
@@ -258,14 +221,22 @@ class Pipeline:
             return Answer(
                 question=question,
                 status="error",
-                strategy=active_strategy if active_strategy in {
-                    "direct", "single_hop", "multi_hop", "baseline",
-                    "dense", "bm25", "hybrid", "rerank", "full",
-                } else None,
+                strategy=active_strategy
+                if active_strategy
+                in {
+                    "single_hop",
+                    "multi_hop",
+                    "baseline",
+                    "dense",
+                    "bm25",
+                    "hybrid",
+                    "rerank",
+                    "full",
+                }
+                else None,
                 plan=plan,
                 steps=list(results.values()),
                 policy_decision=policy.model_dump() if policy else None,
-                mcp_calls=list(self._mcp_calls),
                 trace=list(self._trace),
                 model_info=self._model_info(),
                 usage=budget.report(),
@@ -283,10 +254,7 @@ class Pipeline:
             query = query.replace("{{" + dependency.step_id + "}}", supported[:1000])
         if re.search(r"\{\{.+?\}\}", query):
             return StepResult(step_id=step.id, status="blocked", missing=[step.question])
-        # Seed local view with any already-gathered external MCP evidence.
-        local: dict[str, Passage] = {
-            k: v for k, v in evidence.items() if v.source_type != "local"
-        }
+        local: dict[str, Passage] = {}
         seen_queries = set()
         assessment = None
         correction_limit = self.settings.correction_rounds if mode == "full" else 0
@@ -365,7 +333,7 @@ class Pipeline:
                 self.brain,
                 budget,
                 packet,
-                external_store=self.external_store,
+                external_store=self.snapshot_store,
             )
             if (
                 assessment.status == "sufficient"
@@ -467,7 +435,7 @@ class Pipeline:
                 self.brain,
                 budget,
                 [p.model_dump() for p in visible.values()],
-                external_store=self.external_store,
+                external_store=self.snapshot_store,
             )
             self.emit("verification", attempt=attempt, accepted=len(accepted), rejected=errors)
             if not errors:
@@ -516,7 +484,6 @@ class Pipeline:
             plan=plan,
             steps=steps,
             policy_decision=policy.model_dump() if policy else None,
-            mcp_calls=list(self._mcp_calls),
             trace=list(self._trace),
             model_info=self._model_info(),
             usage=budget.report(),

@@ -20,7 +20,7 @@ def integrity_errors(
             errors.append("Reversed citation line range")
             continue
         if p.kind == "source" and p.source_type != "local":
-            # External MCP/repo snapshots must match their exact captured content & hash.
+            # Non-local evidence snapshots must match their exact captured content & hash.
             if external_store is not None:
                 snapshot = external_store.get(p.id)
                 if snapshot is None:

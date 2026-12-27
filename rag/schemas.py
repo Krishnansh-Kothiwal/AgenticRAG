@@ -3,7 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 RetrievalStrategy = Literal["DIRECT", "SINGLE_HOP", "MULTI_HOP"]
-SourceType = Literal["local", "mcp_fetch", "git_committed", "repo_working_tree", "calculation"]
+SourceType = Literal["local", "external", "calculation"]
 
 
 class Schema(BaseModel):
@@ -22,11 +22,9 @@ class Passage(Schema):
     text: str
     kind: Literal["source", "calculation"] = "source"
     derived_from: list[str] = Field(default_factory=list)
-    # Optional provenance fields distinguishing external/MCP evidence from local notes.
+    # General provenance fields (local now; extensible for future external sources).
     source_type: SourceType = "local"
     uri: str | None = None
-    server_name: str | None = None
-    tool_name: str | None = None
     retrieved_at: str | None = None
     untrusted: bool = True
 
@@ -40,12 +38,11 @@ class Hit(Schema):
 
 
 class RouteDecisionOutput(Schema):
-    """Structured output schema returned by the DeepSeek retrieval-policy router."""
+    """Structured output schema returned by the Sarvam DeepSeek retrieval-policy router."""
 
     strategy: RetrievalStrategy
     confidence: float = Field(ge=0.0, le=1.0)
     reason: str = Field(default="", max_length=600)
-    needs_external_evidence: bool = False
 
 
 class PolicyDecision(Schema):
@@ -54,7 +51,6 @@ class PolicyDecision(Schema):
     strategy: RetrievalStrategy
     confidence: float = Field(ge=0.0, le=1.0)
     reason: str = ""
-    needs_external_evidence: bool = False
     source: Literal["prism", "deepseek", "fallback", "override"] = "deepseek"
     probabilities: dict[str, float] = Field(default_factory=dict)
     fallback_used: bool = False
@@ -176,8 +172,31 @@ class Answer(Schema):
     plan: Plan | None = None
     steps: list[StepResult] = Field(default_factory=list)
     policy_decision: dict | None = None
-    mcp_calls: list[dict] = Field(default_factory=list)
     trace: list[dict] = Field(default_factory=list)
     model_info: dict = Field(default_factory=dict)
     usage: dict = Field(default_factory=dict)
     error: str | None = None
+
+    @model_validator(mode="after")
+    def validate_direct_and_grounded_consistency(self):
+        if self.status == "direct":
+            if self.strategy != "direct":
+                raise ValueError("status='direct' requires strategy='direct'.")
+            if not self.direct_answer or not self.direct_answer.strip():
+                raise ValueError("status='direct' requires a nonempty direct_answer.")
+            if self.claims:
+                raise ValueError(
+                    "status='direct' must not populate verified claims with uncited content."
+                )
+            if self.evidence:
+                raise ValueError("status='direct' must not attach fabricated evidence.")
+        else:
+            if self.strategy == "direct":
+                raise ValueError("strategy='direct' is only valid when status='direct'.")
+            if self.direct_answer is not None:
+                raise ValueError(
+                    "direct_answer must be None for grounded, insufficient_evidence, or error responses."
+                )
+        if self.status == "answered" and not self.claims:
+            raise ValueError("status='answered' requires at least one verified claim.")
+        return self

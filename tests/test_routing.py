@@ -1,9 +1,11 @@
-"""Tests for adaptive retrieval-policy routing (DIRECT / SINGLE_HOP / MULTI_HOP)."""
+"""Tests for adaptive retrieval-policy routing and Answer direct/grounded schema invariants."""
 
+import pytest
 from conftest import ScriptedBrain, make_claim
 
 from rag.pipeline import Pipeline
 from rag.schemas import (
+    Answer,
     Assessment,
     DirectAnswer,
     Draft,
@@ -31,6 +33,53 @@ class FakeRetriever:
         self.queries.append(query)
         self.modes.append(mode)
         return self.batches.pop(0) if self.batches else []
+
+
+def test_answer_validator_enforces_direct_and_grounded_consistency(passage):
+    # Valid direct answer
+    ok = Answer(
+        question="2+2?",
+        status="direct",
+        strategy="direct",
+        direct_answer="4",
+        claims=[],
+        evidence=[],
+    )
+    assert ok.status == "direct"
+
+    # status='direct' with claims must fail
+    with pytest.raises(ValueError, match="verified claims"):
+        Answer(
+            question="2+2?",
+            status="direct",
+            strategy="direct",
+            direct_answer="4",
+            claims=[make_claim(passage)],
+        )
+
+    # status='direct' with wrong strategy must fail
+    with pytest.raises(ValueError, match="strategy='direct'"):
+        Answer(
+            question="2+2?",
+            status="direct",
+            strategy="single_hop",
+            direct_answer="4",
+        )
+
+    # Grounded answer with direct_answer populated must fail
+    with pytest.raises(ValueError, match="direct_answer must be None"):
+        Answer(
+            question="When?",
+            status="answered",
+            strategy="single_hop",
+            direct_answer="nope",
+            claims=[make_claim(passage)],
+            evidence=[passage],
+        )
+
+    # status='answered' with zero claims must fail
+    with pytest.raises(ValueError, match="at least one verified claim"):
+        Answer(question="When?", status="answered", strategy="single_hop", claims=[])
 
 
 async def test_direct_blocked_when_allow_direct_answers_is_false(settings, passage):
@@ -106,10 +155,10 @@ async def test_adaptive_multi_hop_runs_planner_and_correction(settings, passage)
     assert any(ev["event"] == "verification" for ev in answer.trace)
 
 
-async def test_byok_missing_prism_key_falls_back_to_deepseek_router(settings, passage):
+async def test_byok_missing_sarvam_key_falls_back_to_deepseek_router_path(settings, passage):
     settings.credential_mode = "byok"
     settings.enable_prism = True
-    settings.prism_api_key = ""  # User did not supply a Sarvam key in BYOK mode.
+    settings.sarvam_api_key = ""
     brain = ScriptedBrain(
         route=[RouteDecisionOutput(strategy="SINGLE_HOP", confidence=0.85, reason="lookup")],
         assess=[Assessment(status="sufficient", findings=[make_claim(passage)])],

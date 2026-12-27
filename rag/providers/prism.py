@@ -1,13 +1,16 @@
 """Optional Sarvam Prism specialist decision-model adapter via direct HTTPX.
 
 Uses Sarvam AI's documented Decisions API (``POST /v2/systemone``) with model
-``sarvam-prism``. Zero additional SDK dependency.
+``sarvam-prism`` and the shared ``SARVAM_API_KEY`` credential. Zero extra SDK dependency.
 
 API constraints enforced:
-  - Sends typed ``choice`` and ``noul`` questions only (text/JSON state, no images).
+  - Uses ``api-subscription-key`` authentication header.
+  - Sends typed ``choice`` question only (text state, no images).
   - Never sends ``stream``, ``max_tokens``, or ``temperature`` (rejected with HTTP 422).
-  - Output tokens are not generated (probabilities returned directly).
-  - Never leaks subscription keys in logs, exceptions, or telemetry.
+  - Accepts both ``top_option`` and ``choice`` fields in ``answers.strategy``.
+  - Validates the returned option belongs to the allowed retrieval strategies;
+    raises ``ProviderError`` on invalid/missing responses so PolicyRouter falls back cleanly.
+  - Never leaks subscription keys in logs, URLs, exceptions, or telemetry.
 """
 
 from __future__ import annotations
@@ -21,9 +24,9 @@ import httpx
 from ..config import Settings
 from ..credentials import CredentialError, redact_secrets
 from ..schemas import PolicyDecision, RetrievalStrategy
-from .base import Budget, ProviderCallRecord, ProviderError
+from .base import Budget, ProviderCallRecord, ProviderError, estimate_cost_usd
 
-_VALID_STRATEGIES = frozenset({"DIRECT", "SINGLE_HOP", "MULTI_HOP"})
+_ALLOWED_STRATEGIES = frozenset({"DIRECT", "SINGLE_HOP", "MULTI_HOP"})
 
 
 class PrismClient:
@@ -45,12 +48,10 @@ class PrismClient:
         self.last_error: dict[str, Any] | None = None
 
     def _api_key(self) -> str:
-        # Strict isolation: reads ONLY settings.prism_api_key, never os.environ.
-        key = self.settings.prism_api_key.strip()
+        # Strict isolation: reads ONLY settings.sarvam_api_key, never os.environ.
+        key = self.settings.sarvam_api_key.strip()
         if not key:
-            raise CredentialError(
-                "Sarvam Prism API key is not configured for this session."
-            )
+            raise CredentialError("SARVAM_API_KEY is not configured for Sarvam Prism.")
         return key
 
     def build_request_payload(
@@ -58,7 +59,6 @@ class PrismClient:
         question: str,
         *,
         allow_direct_answers: bool,
-        mcp_enabled: bool,
     ) -> dict[str, Any]:
         """Build the documented ``POST /v2/systemone`` payload."""
         criteria: dict[str, str] = {
@@ -74,77 +74,94 @@ class PrismClient:
         if allow_direct_answers:
             criteria["DIRECT"] = (
                 "Genuinely answerable from timeless general knowledge without consulting "
-                "internal notes, repositories, URLs, or private facts."
+                "internal notes, policies, or private facts."
             )
-
-        questions: dict[str, Any] = {
-            "strategy": {
-                "type": "choice",
-                "instructions": (
-                    "Select the minimal sufficient retrieval strategy for the user's question."
-                ),
-                "criteria": criteria,
-            }
-        }
-        if mcp_enabled:
-            questions["needs_external"] = {
-                "type": "noul",
-                "instructions": (
-                    "Does this question explicitly reference an external web URL, "
-                    "external documentation, or a Git repository/commit history?"
-                ),
-            }
 
         return {
             "model": self.model_name,
             "state": question,
-            "questions": questions,
+            "questions": {
+                "strategy": {
+                    "type": "choice",
+                    "instructions": (
+                        "Select the minimal sufficient retrieval strategy for the user's question."
+                    ),
+                    "criteria": criteria,
+                }
+            },
         }
 
     def parse_response(self, data: dict[str, Any]) -> PolicyDecision:
-        """Parse and validate a Sarvam Prism Decisions API response."""
+        """Parse and strictly validate a Sarvam Prism Decisions API response.
+
+        Accepts either ``top_option`` or ``choice`` inside ``answers.strategy``.
+        Raises ``ProviderError`` if neither contains a valid retrieval strategy.
+        """
+        if not isinstance(data, dict):
+            raise ProviderError(
+                "Prism response must be a JSON object.",
+                provider=self.provider_name,
+                stage="route",
+                model=self.model_name,
+                error_code="invalid_response",
+            )
         answers = data.get("answers")
-        if not isinstance(answers, dict) or "strategy" not in answers:
+        if not isinstance(answers, dict) or not isinstance(answers.get("strategy"), dict):
             raise ProviderError(
                 "Prism response missing 'answers.strategy'.",
                 provider=self.provider_name,
                 stage="route",
                 model=self.model_name,
+                error_code="missing_strategy_answer",
             )
         strat_ans = answers["strategy"]
-        top_option = str(strat_ans.get("top_option", "")).upper()
-        if top_option not in _VALID_STRATEGIES:
+        # Accept both documented field names: 'top_option' and 'choice'.
+        raw_selected = strat_ans.get("top_option")
+        if raw_selected is None or str(raw_selected).strip() == "":
+            raw_selected = strat_ans.get("choice")
+
+        selected = str(raw_selected).strip().upper() if raw_selected is not None else ""
+        if selected not in _ALLOWED_STRATEGIES:
             raise ProviderError(
-                f"Prism returned unsupported strategy option: {top_option!r}.",
+                f"Prism returned missing or unsupported strategy option: {raw_selected!r}.",
                 provider=self.provider_name,
                 stage="route",
                 model=self.model_name,
+                error_code="invalid_strategy_option",
             )
+
         raw_probs = strat_ans.get("probabilities") or {}
-        probs: dict[str, float] = {
-            str(k).upper(): float(v)
-            for k, v in raw_probs.items()
-            if str(k).upper() in _VALID_STRATEGIES
-        }
-        # Prefer top-option probability as confidence if explicit confidence is omitted.
-        confidence = float(
-            strat_ans["confidence"]
-            if strat_ans.get("confidence") is not None
-            else probs.get(top_option, 0.0)
-        )
+        probs: dict[str, float] = {}
+        if isinstance(raw_probs, dict):
+            for k, v in raw_probs.items():
+                key = str(k).strip().upper()
+                if key in _ALLOWED_STRATEGIES:
+                    try:
+                        probs[key] = float(v)
+                    except (TypeError, ValueError):
+                        continue
+
+        raw_conf = strat_ans.get("confidence")
+        if raw_conf is not None:
+            try:
+                confidence = float(raw_conf)
+            except (TypeError, ValueError) as exc:
+                raise ProviderError(
+                    "Prism returned non-numeric confidence value.",
+                    provider=self.provider_name,
+                    stage="route",
+                    model=self.model_name,
+                    error_code="invalid_confidence",
+                ) from exc
+        else:
+            confidence = probs.get(selected, 0.0)
         confidence = max(0.0, min(1.0, confidence))
 
-        needs_external = False
-        ext_ans = answers.get("needs_external")
-        if isinstance(ext_ans, dict) and ext_ans.get("noul") is not None:
-            needs_external = float(ext_ans["noul"]) >= 0.5
-
-        strategy: RetrievalStrategy = top_option  # type: ignore[assignment]
+        strategy: RetrievalStrategy = selected  # type: ignore[assignment]
         return PolicyDecision(
             strategy=strategy,
             confidence=confidence,
-            reason=f"Selected by {self.model_name} (top_option={strategy}, confidence={confidence:.3f}).",
-            needs_external_evidence=needs_external,
+            reason=f"Selected by {self.model_name} (strategy={strategy}, confidence={confidence:.3f}).",
             source="prism",
             probabilities=probs,
             fallback_used=False,
@@ -156,14 +173,12 @@ class PrismClient:
         *,
         allow_direct_answers: bool,
         budget: Budget | None = None,
-        mcp_enabled: bool = False,
     ) -> PolicyDecision:
         key = self._api_key()
         secrets = self.settings.credentials().secret_values()
         payload = self.build_request_payload(
             question,
             allow_direct_answers=allow_direct_answers,
-            mcp_enabled=mcp_enabled,
         )
         timeout = (
             min(budget.remaining(), self.settings.prism_timeout_seconds)
@@ -191,7 +206,10 @@ class PrismClient:
                             },
                             timeout=timeout,
                         )
-                        if response.status_code in {429, 500, 502, 503, 504} and attempt < max_attempts:
+                        if (
+                            response.status_code in {429, 500, 502, 503, 504}
+                            and attempt < max_attempts
+                        ):
                             await asyncio.sleep(min(0.5 * attempt, 2.0))
                             continue
                         if response.status_code >= 400:
@@ -204,6 +222,8 @@ class PrismClient:
                             )
                         data = response.json()
                         decision = self.parse_response(data)
+                        usage = data.get("usage") if isinstance(data, dict) else None
+                        input_tokens = int((usage or {}).get("input_tokens") or (usage or {}).get("prompt_tokens") or 0)
                         if budget is not None:
                             budget.record_call(
                                 ProviderCallRecord(
@@ -213,9 +233,11 @@ class PrismClient:
                                     ok=True,
                                     latency_ms=(time.monotonic() - started) * 1000,
                                     requests=1,
-                                    input_tokens=0,
+                                    input_tokens=input_tokens,
                                     output_tokens=0,
-                                    estimated_cost_usd=0.0,
+                                    estimated_cost_usd=estimate_cost_usd(
+                                        self.model_name, input_tokens, 0
+                                    ),
                                     attempts=attempt,
                                 )
                             )
@@ -233,7 +255,6 @@ class PrismClient:
                         last_exc = exc
                         break
 
-            # Failure path: sanitize and record telemetry without leaking credentials.
             assert last_exc is not None
             status_code = getattr(last_exc, "status_code", None)
             self.last_error = {

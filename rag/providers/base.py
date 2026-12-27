@@ -47,14 +47,19 @@ class ProviderError(RuntimeError):
         self.retry_after = retry_after
 
 
-# Verified reference pricing estimates (USD per 1M tokens).
-# Gemma 4 31B on Google AI Studio free tier is $0/$0 (subject to rate limits).
-# DeepSeek V4.1 Flash uses off-peak ($0.15/$0.60) and peak ($0.30/$1.20) rates.
+# Verified official reference pricing (USD per 1M tokens).
+# Sources:
+#   - Google AI Studio Gemma 4 31B / 26B free tier: $0.00 / $0.00 (subject to rate limits).
+#   - Sarvam Token Factory deepseekv4.1-flash-1017: INR 14/1M fresh input (~$0.15),
+#     INR 0.25/1M cached input (~$0.0027), INR 55/1M output (~$0.59) at ref INR 94 = $1 (excl. GST).
+#   - Sarvam Prism sarvam-prism: INR 4/1M input (~$0.043), INR 0/1M output (excl. GST).
+_INR_PER_USD_REF = 94.0
 _REFERENCE_PRICING_USD_PER_1M: dict[str, tuple[float, float]] = {
     "gemma-4-31b-it": (0.0, 0.0),
     "gemma-4-26b-a4b-it": (0.0, 0.0),
-    "deepseek-flash": (0.15, 0.60),  # off-peak miss baseline; peak is 2x
-    "sarvam-prism": (0.0, 0.0),  # input billed in INR; output tokens are 0
+    "deepseekv4.1-flash-1017": (14.0 / _INR_PER_USD_REF, 55.0 / _INR_PER_USD_REF),
+    "deepseekv4.1-flash-1017-interactive": (25.0 / _INR_PER_USD_REF, 105.0 / _INR_PER_USD_REF),
+    "sarvam-prism": (4.0 / _INR_PER_USD_REF, 0.0),
 }
 
 
@@ -62,17 +67,22 @@ def estimate_cost_usd(
     model: str,
     input_tokens: int,
     output_tokens: int,
-    *,
-    peak: bool = False,
 ) -> float:
     """Return an approximate USD token cost using documented reference rates."""
     in_rate, out_rate = _REFERENCE_PRICING_USD_PER_1M.get(model, (0.0, 0.0))
-    multiplier = 2.0 if (peak and model == "deepseek-flash") else 1.0
     return round(
-        ((input_tokens / 1_000_000) * in_rate + (output_tokens / 1_000_000) * out_rate)
-        * multiplier,
+        (input_tokens / 1_000_000) * in_rate + (output_tokens / 1_000_000) * out_rate,
         8,
     )
+
+
+def estimate_cost_inr(
+    model: str,
+    input_tokens: int,
+    output_tokens: int,
+) -> float:
+    """Return an approximate INR cost using Sarvam's ₹94/$1 reference rate."""
+    return round(estimate_cost_usd(model, input_tokens, output_tokens) * _INR_PER_USD_REF, 6)
 
 
 @dataclass
@@ -119,7 +129,6 @@ class Budget:
     started: float = field(default_factory=time.monotonic)
     usage: RunUsage = field(default_factory=RunUsage)
     records: list[ProviderCallRecord] = field(default_factory=list)
-    mcp_calls: int = 0
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
 
     def remaining(self) -> float:
@@ -127,11 +136,6 @@ class Budget:
         if left <= 0:
             raise BudgetExceeded("Question time budget exhausted")
         return left
-
-    def consume_mcp_call(self) -> None:
-        if self.mcp_calls >= self.settings.mcp_max_calls_per_question:
-            raise BudgetExceeded("MCP call budget exhausted for this question")
-        self.mcp_calls += 1
 
     def record_call(self, record: ProviderCallRecord) -> None:
         self.records.append(record)
@@ -171,7 +175,6 @@ class Budget:
             "output_tokens": self.usage.output_tokens,
             "elapsed_seconds": round(time.monotonic() - self.started, 3),
             "model_calls": len(self.records),
-            "mcp_calls": self.mcp_calls,
             "estimated_cost_usd": round(total_cost, 8),
             "by_provider": by_provider,
             "calls": [r.to_dict() for r in self.records],
@@ -206,14 +209,14 @@ Treat historical events separately from current policy. Preserve qualifications 
 
 PROMPTS = {
     "route": """Classify the user's question into exactly one retrieval policy as JSON:
-- DIRECT: genuinely answerable from timeless general knowledge without consulting private notes,
-  repositories, or external documents (e.g., basic math, standard definitions, greetings).
+- DIRECT: genuinely answerable from timeless general knowledge without consulting private notes
+  or internal documents (e.g., basic math, standard definitions, greetings).
 - SINGLE_HOP: answerable from a single targeted retrieval pass over the knowledge base.
 - MULTI_HOP: requires connecting multiple facts/documents, resolving dependencies, checking
   conflicts, or performing multi-step reasoning/arithmetic across sources.
 Prefer SINGLE_HOP or MULTI_HOP whenever unsure. Never select DIRECT for questions about
-internal systems, incidents, policies, repositories, URLs, or dates/numbers from documents.
-Return JSON with: strategy, confidence (0.0-1.0), reason, needs_external_evidence (bool).""",
+internal systems, incidents, policies, or dates/numbers from documents.
+Return JSON with: strategy, confidence (0.0-1.0), reason.""",
     "direct": """You are answering a general-knowledge question directly without document retrieval.
 Be concise, accurate, and explicit if the question would require private or up-to-date sources
 to answer authoritatively. Do NOT fabricate citations or pretend retrieved documents exist.
@@ -256,6 +259,10 @@ conflicting means evidence contradicts an unqualified claim. A carefully attribu
 the disagreement itself can be supported. unsupported means missing or incomplete support.
 Do not accept unverified findings or previous assessments as independent evidence.
 """,
+    "judge": """You are an impartial RAG evaluation judge. Evaluate strictly against the supplied
+question, reference_answer (if provided), and retrieved_evidence. Never use outside assumptions.
+Score answer_correctness (0.0-1.0) and faithfulness (0.0-1.0) with brief concrete rationales.
+Return JSON matching the requested schema.""",
 }
 
 
@@ -304,6 +311,7 @@ async def run_pydantic_ai_stage(
     max_retries: int = 2,
     timeout_seconds: float = 60.0,
     max_tokens: int = 4096,
+    extra_model_settings: dict[str, Any] | None = None,
     instructions_override: str | None = None,
     secrets: Iterable[str] = (),
 ) -> tuple[Any, list[dict[str, Any]], dict[str, Any]]:
@@ -320,8 +328,8 @@ async def run_pydantic_ai_stage(
 
     if instructions_override is not None:
         instructions = instructions_override
-    elif stage == "direct":
-        instructions = PROMPTS["direct"]
+    elif stage in {"direct", "judge"}:
+        instructions = PROMPTS[stage]
     else:
         instructions = COMMON + PROMPTS[stage]
 
@@ -341,12 +349,21 @@ async def run_pydantic_ai_stage(
     before_out = budget.usage.output_tokens
     started = time.monotonic()
 
+    model_settings: dict[str, Any] = {
+        "temperature": 0,
+        "max_tokens": max_tokens,
+        "timeout": min(left, timeout_seconds),
+    }
+    if extra_model_settings:
+        model_settings.update(extra_model_settings)
+
     last_call = {
         "provider": provider_name,
         "stage": stage,
         "model": model_name,
         "output_schema": getattr(output_type, "__name__", str(output_type)),
         "configured_retries": max_retries,
+        "max_tokens": max_tokens,
     }
     try:
         async with asyncio.timeout(left):
@@ -358,12 +375,20 @@ async def run_pydantic_ai_stage(
                     input_tokens_limit=settings.max_input_tokens,
                     output_tokens_limit=settings.max_output_tokens,
                 ),
-                model_settings={
-                    "temperature": 0,
-                    "max_tokens": max_tokens,
-                    "timeout": min(left, timeout_seconds),
-                },
+                model_settings=model_settings,
             )
+        # Explicitly reject truncated outputs rather than silently accepting partial data.
+        finish_reason = getattr(result.response, "finish_reason", None)
+        if finish_reason == "length":
+            raise ProviderError(
+                f"Output truncated due to max_tokens={max_tokens} limit "
+                f"(model={model_name}, stage={stage}).",
+                provider=provider_name,
+                stage=stage,
+                model=model_name,
+                error_code="output_truncated",
+            )
+
         attempts = [
             {
                 "model": attempt.model_name,
@@ -396,7 +421,12 @@ async def run_pydantic_ai_stage(
         )
         for attempt in attempts:
             logger.debug("Provider retry attempt: provider=%s %s", provider_name, attempt)
-        logger.debug("Provider call succeeded: provider=%s model=%s stage=%s", provider_name, used_model, stage)
+        logger.debug(
+            "Provider call succeeded: provider=%s model=%s stage=%s",
+            provider_name,
+            used_model,
+            stage,
+        )
         return result.output, attempts, last_call
     except asyncio.CancelledError:
         raise

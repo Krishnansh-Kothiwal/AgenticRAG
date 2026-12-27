@@ -7,23 +7,25 @@ from .base import (
     BudgetExceeded,
     ProviderCallRecord,
     ProviderError,
+    estimate_cost_inr,
     estimate_cost_usd,
 )
-from .deepseek import DeepSeekAdapter, create_deepseek_model
 from .gemini import GeminiAdapter, create_gemini_model
 from .prism import PrismClient
+from .sarvam import SarvamDeepSeekAdapter, create_sarvam_deepseek_model
 
 __all__ = [
     "COMMON",
     "PROMPTS",
     "Budget",
     "BudgetExceeded",
-    "DeepSeekAdapter",
     "GeminiAdapter",
     "PrismClient",
     "ProviderCallRecord",
     "ProviderError",
-    "create_deepseek_model",
+    "SarvamDeepSeekAdapter",
     "create_gemini_model",
+    "create_sarvam_deepseek_model",
+    "estimate_cost_inr",
     "estimate_cost_usd",
 ]

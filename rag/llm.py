@@ -1,8 +1,9 @@
 """Multi-model brain facade with explicit stage routing and backward-compatible Gemini wrapper.
 
 Stage assignment:
-  - Gemma 4 31B (Gemini API): ``synthesize``, ``direct``
-  - DeepSeek V4.1 Flash: ``plan``, ``assess``, ``verify``, ``coverage``, ``baseline``, ``route``
+  - Gemma 4 31B (Google Gemini API): ``synthesize``, ``direct``
+  - DeepSeek V4.1 Flash (Sarvam Token Factory V2):
+      ``plan``, ``assess``, ``verify``, ``coverage``, ``baseline``, ``route``, ``judge``
 """
 
 from __future__ import annotations
@@ -19,11 +20,11 @@ from .providers.base import (
     run_pydantic_ai_stage,
     sanitize_error_info,
 )
-from .providers.deepseek import DeepSeekAdapter, create_deepseek_model
 from .providers.gemini import GeminiAdapter, create_gemini_model
+from .providers.sarvam import SarvamDeepSeekAdapter, create_sarvam_deepseek_model
 
 GENERATION_STAGES = frozenset({"synthesize", "direct"})
-REASONING_STAGES = frozenset({"plan", "assess", "verify", "coverage", "baseline", "route"})
+REASONING_STAGES = frozenset({"plan", "assess", "verify", "coverage", "baseline", "route", "judge"})
 
 
 def create_model(
@@ -50,7 +51,7 @@ class MultiModelBrain:
     ):
         self.settings = settings
         self.generator = generator if generator is not None else GeminiAdapter(settings)
-        self.reasoner = reasoner if reasoner is not None else DeepSeekAdapter(settings)
+        self.reasoner = reasoner if reasoner is not None else SarvamDeepSeekAdapter(settings)
         self.last_call: dict[str, Any] | None = None
         self.last_error: dict[str, Any] | None = None
         self.last_attempts: list[dict[str, Any]] = []
@@ -67,11 +68,15 @@ class MultiModelBrain:
             "generation": {
                 "provider": getattr(self.generator, "provider_name", "gemini"),
                 "model": getattr(self.generator, "model_name", self.settings.model),
+                "fallback_model": self.settings.fallback_model,
                 "stages": sorted(GENERATION_STAGES),
             },
             "reasoning": {
-                "provider": getattr(self.reasoner, "provider_name", "deepseek"),
+                "provider": getattr(self.reasoner, "provider_name", "sarvam"),
                 "model": getattr(self.reasoner, "model_name", self.settings.deepseek_model),
+                "base_url": self.settings.deepseek_base_url,
+                "reasoning_effort": self.settings.deepseek_reasoning_effort,
+                "max_tokens": self.settings.deepseek_max_tokens,
                 "stages": sorted(REASONING_STAGES),
             },
         }
@@ -120,7 +125,6 @@ class Gemini(GeminiAdapter):
         budget: Budget,
         tools: tuple[Any, ...] = (),
     ) -> Any:
-        # Support legacy tests that construct via Gemini.__new__ and set .model directly.
         selected_model_name = (
             self.settings.verify_model
             if stage == "verify" and self.settings.verify_model
@@ -171,7 +175,8 @@ __all__ = [
     "BudgetExceeded",
     "Gemini",
     "MultiModelBrain",
-    "create_deepseek_model",
+    "SarvamDeepSeekAdapter",
     "create_gemini_model",
     "create_model",
+    "create_sarvam_deepseek_model",
 ]

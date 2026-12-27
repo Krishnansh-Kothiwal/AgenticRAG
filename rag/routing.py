@@ -2,10 +2,10 @@
 
 Separates retrieval-strategy routing from query planning:
   - Optional Sarvam Prism specialist decision model chooses the strategy with
-    calibrated probabilities.
-  - Falls back conservatively to DeepSeek (``deepseek-flash``) when Prism is
-    disabled, missing credentials (including BYOK without a user Sarvam key),
-    below the configured confidence threshold, or unavailable.
+    calibrated probabilities (authenticated with ``SARVAM_API_KEY``).
+  - Falls back conservatively to DeepSeek via Sarvam Token Factory when Prism is
+    disabled, missing credentials, below the configured confidence threshold,
+    returns an invalid payload, or encounters an error.
   - Enforces ``allow_direct_answers=False`` deterministically so strict RAG
     never skips retrieval unexpectedly.
 """
@@ -46,7 +46,7 @@ class PolicyRouter:
         decision: PolicyDecision | None = None
 
         if self.settings.enable_prism:
-            if not self.settings.prism_api_key:
+            if not self.settings.sarvam_api_key:
                 fallback_reason = (
                     "prism_key_missing_byok"
                     if self.settings.credential_mode == "byok"
@@ -60,7 +60,6 @@ class PolicyRouter:
                         question=question,
                         allow_direct_answers=self.settings.allow_direct_answers,
                         budget=budget,
-                        mcp_enabled=self.settings.mcp_enabled,
                     )
                     if prism_result.confidence >= self.settings.prism_confidence_threshold:
                         decision = prism_result
@@ -83,8 +82,9 @@ class PolicyRouter:
                 {
                     "question": question,
                     "allow_direct_answers": self.settings.allow_direct_answers,
-                    "mcp_enabled": self.settings.mcp_enabled,
-                    "has_local_documents": bool(available_files) if available_files is not None else True,
+                    "has_local_documents": bool(available_files)
+                    if available_files is not None
+                    else True,
                     "sample_files": (available_files or [])[:20],
                 },
                 budget,
@@ -93,7 +93,6 @@ class PolicyRouter:
                 strategy=raw.strategy,
                 confidence=raw.confidence,
                 reason=raw.reason,
-                needs_external_evidence=raw.needs_external_evidence,
                 source="deepseek",
                 probabilities={raw.strategy: raw.confidence},
                 fallback_used=fallback_reason is not None,

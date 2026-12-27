@@ -1,7 +1,13 @@
-"""Transparent evaluation harness for v1 and v2 Agentic RAG ablations.
+"""Transparent evaluation harness for v1, v2, and 100-question RAG benchmarks.
 
-Clearly distinguishes ``retrieval_only``, ``mocked``, and ``live`` execution modes.
-Keyword coverage is NOT factual accuracy; use saved full answers for manual review.
+Clearly separates:
+  - ``execution_mode``: ``retrieval_only``, ``mocked``, or ``live``.
+  - Deterministic metrics (exact_match, token_f1, keyword_coverage, retrieval
+    precision/recall, MRR, nDCG, citation integrity, faithfulness_proxy,
+    policy/planner/sufficiency/corrective/abstention metrics, latency, calls,
+    tokens, estimated cost).
+  - Optional LLM judge metrics (``judge_scores``), stored COMPLETELY SEPARATELY
+    from deterministic metrics alongside judge model identity and configuration.
 """
 
 from __future__ import annotations
@@ -9,9 +15,15 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import re
 import statistics
+import string
 import time
+from collections import Counter
+from dataclasses import replace
 from typing import Any, Literal
+
+from pydantic import BaseModel, Field
 
 from .baseline import run_baseline
 from .pipeline import Pipeline
@@ -19,6 +31,46 @@ from .providers.base import Budget
 from .routing import PolicyRouter
 from .tools import SourceFiles, digest
 from .verification import integrity_errors
+
+
+class JudgeVerdict(BaseModel):
+    answer_correctness: float = Field(ge=0.0, le=1.0)
+    faithfulness: float = Field(ge=0.0, le=1.0)
+    correctness_rationale: str = Field(default="", max_length=600)
+    faithfulness_rationale: str = Field(default="", max_length=600)
+
+
+def _normalize_text(text: str) -> str:
+    text = text.lower()
+    text = re.sub(r"\b(a|an|the)\b", " ", text)
+    text = text.translate(str.maketrans("", "", string.punctuation))
+    return " ".join(text.split())
+
+
+def exact_match(prediction: str, reference: str | None) -> float | None:
+    """Return 1.0 if normalized prediction equals normalized reference, else 0.0."""
+    if not reference:
+        return None
+    return 1.0 if _normalize_text(prediction) == _normalize_text(reference) else 0.0
+
+
+def token_f1(prediction: str, reference: str | None) -> float | None:
+    """Return SQuAD-style token-level F1 score when reference text is supplied."""
+    if not reference:
+        return None
+    pred_tokens = _normalize_text(prediction).split()
+    ref_tokens = _normalize_text(reference).split()
+    if not pred_tokens and not ref_tokens:
+        return 1.0
+    if not pred_tokens or not ref_tokens:
+        return 0.0
+    common = Counter(pred_tokens) & Counter(ref_tokens)
+    overlap = sum(common.values())
+    if overlap == 0:
+        return 0.0
+    precision = overlap / len(pred_tokens)
+    recall = overlap / len(ref_tokens)
+    return (2 * precision * recall) / (precision + recall)
 
 
 def ranking_metrics(hits, gold, k=6):
@@ -70,7 +122,7 @@ async def compare_routing_policies(
     *,
     execution_mode: Literal["mocked", "live"] = "live",
 ) -> dict[str, Any]:
-    """Compare Sarvam Prism vs DeepSeek-only retrieval-policy routing on labeled questions."""
+    """Compare Sarvam Prism vs DeepSeek-only routing on labeled questions."""
     rows = [
         json.loads(line)
         for line in dataset.read_text(encoding="utf-8").splitlines()
@@ -88,15 +140,7 @@ async def compare_routing_policies(
     records: list[dict[str, Any]] = []
 
     for label, client in configs:
-        cfg = settings
-        if label == "deepseek_only" and settings.enable_prism:
-            from dataclasses import replace
-
-            cfg = replace(settings, enable_prism=False)
-        elif label != "deepseek_only" and not settings.enable_prism:
-            from dataclasses import replace
-
-            cfg = replace(settings, enable_prism=True)
+        cfg = replace(settings, enable_prism=(label != "deepseek_only"))
         router = PolicyRouter(cfg, brain, prism_client=client)
         correct = 0
         fallbacks = 0
@@ -155,6 +199,8 @@ async def evaluate(
     modes=None,
     *,
     router: PolicyRouter | None = None,
+    judge: bool = False,
+    judge_brain=None,
     execution_mode: Literal["retrieval_only", "mocked", "live"] | None = None,
 ):
     modes = modes or ["dense", "hybrid", "rerank", "full"]
@@ -165,6 +211,10 @@ async def evaluate(
         raise ValueError("The exploratory grep baseline needs --answers and configured API keys")
     if execution_mode is None:
         execution_mode = "retrieval_only" if brain is None else "live"
+
+    active_judge = judge_brain or brain
+    if judge and active_judge is None:
+        raise ValueError("--judge requires --answers and a configured judge model.")
 
     rows = [
         json.loads(line)
@@ -180,6 +230,16 @@ async def evaluate(
                 raise ValueError(f"Evaluation labels are stale for {file}; regenerate labels")
 
     records = []
+    judge_config: dict[str, Any] | None = None
+    if judge:
+        judge_config = {
+            "enabled": True,
+            "model": settings.deepseek_model,
+            "provider": "sarvam",
+            "reasoning_effort": settings.deepseek_reasoning_effort,
+            "note": "Judge scores are stored separately and never overwrite deterministic metrics.",
+        }
+
     for mode in modes:
         for row in rows:
             started = time.monotonic()
@@ -208,6 +268,9 @@ async def evaluate(
                     if answer.status == "direct" and answer.direct_answer
                     else " ".join(c.text for c in answer.claims)
                 )
+                ref = row.get("expected_answer")
+                result["exact_match"] = exact_match(text, ref)
+                result["token_f1"] = token_f1(text, ref)
                 result["answer_keyword_coverage"] = keyword_coverage(text, row.get("keywords", []))
                 expected_statuses = row.get("expected_statuses", [])
                 if expected_statuses:
@@ -216,11 +279,7 @@ async def evaluate(
                 checks = [not integrity_errors(c, cited, sources) for c in answer.claims]
                 result["citation_integrity_rate"] = sum(checks) / len(checks) if checks else None
                 result["faithfulness_proxy"] = (
-                    1.0
-                    if answer.claims and all(checks)
-                    else 0.0
-                    if answer.claims
-                    else None
+                    1.0 if answer.claims and all(checks) else 0.0 if answer.claims else None
                 )
                 if row.get("unanswerable"):
                     result["correct_abstention"] = answer.status == "insufficient_evidence"
@@ -236,7 +295,6 @@ async def evaluate(
                     actual_multi = len(answer.plan.steps) > 1 or answer.strategy == "multi_hop"
                     result["planner_accuracy"] = actual_multi == expected_multi
                 if answer.steps:
-                    # Sufficiency classification check on answerable vs unanswerable rows.
                     if row.get("unanswerable"):
                         result["sufficiency_accuracy"] = all(
                             s.status != "resolved" for s in answer.steps
@@ -254,10 +312,33 @@ async def evaluate(
                         result["corrective_effectiveness"] = any(
                             s.status == "resolved" and s.rounds > 1 for s in answer.steps
                         )
+                if judge and active_judge is not None and answer.status != "error":
+                    judge_budget = Budget(settings)
+                    verdict: JudgeVerdict = await active_judge.complete(
+                        "judge",
+                        JudgeVerdict,
+                        {
+                            "question": row["question"],
+                            "candidate_answer": text,
+                            "reference_answer": ref,
+                            "retrieved_evidence": [p.model_dump() for p in answer.evidence[:8]],
+                        },
+                        judge_budget,
+                    )
+                    # Stored strictly separate from deterministic metrics.
+                    result["judge_scores"] = {
+                        "model": settings.deepseek_model,
+                        "answer_correctness": verdict.answer_correctness,
+                        "faithfulness": verdict.faithfulness,
+                        "correctness_rationale": verdict.correctness_rationale,
+                        "faithfulness_rationale": verdict.faithfulness_rationale,
+                        "usage": judge_budget.report(),
+                    }
                 result["error"] = answer.status == "error"
             records.append(result)
 
     summary = {}
+    judge_summary: dict[str, dict[str, Any]] = {}
     for mode in modes:
         subset = [r for r in records if r["mode"] == mode]
         values: dict[str, Any] = {"execution_mode": execution_mode}
@@ -266,6 +347,8 @@ async def evaluate(
             values[key] = statistics.mean(r["retrieval"][key] for r in subset if r.get("retrieval"))
         for key in [
             "retrieval_seconds",
+            "exact_match",
+            "token_f1",
             "answer_keyword_coverage",
             "expected_status_match",
             "citation_integrity_rate",
@@ -294,16 +377,31 @@ async def evaluate(
                 )
         summary[mode] = values
 
-    return {
+        if judge:
+            judged = [r["judge_scores"] for r in subset if r.get("judge_scores")]
+            if judged:
+                judge_summary[mode] = {
+                    "count": len(judged),
+                    "mean_answer_correctness": statistics.mean(
+                        j["answer_correctness"] for j in judged
+                    ),
+                    "mean_faithfulness": statistics.mean(j["faithfulness"] for j in judged),
+                }
+
+    report: dict[str, Any] = {
         "dataset": str(dataset),
         "execution_mode": execution_mode,
         "questions": len(rows),
         "notes": [
             f"Execution mode: {execution_mode}. Never conflate mocked tests with live benchmarks.",
-            "Tiny synthetic corpus; results do not establish production quality.",
-            "Keyword coverage and faithfulness_proxy are automated proxies, not formal proofs.",
-            "Full/adaptive/rerank share identical one-shot retrieval metrics; only --answers measures routing/planning/correction.",
+            "Keyword coverage and faithfulness_proxy are deterministic proxies, not formal proofs.",
+            "exact_match and token_f1 are computed only when rows supply expected_answer.",
+            "Judge scores (when --judge is enabled) are kept separate from deterministic metrics.",
         ],
         "summary": summary,
         "records": records,
     }
+    if judge:
+        report["judge_config"] = judge_config
+        report["judge_summary"] = judge_summary
+    return report
