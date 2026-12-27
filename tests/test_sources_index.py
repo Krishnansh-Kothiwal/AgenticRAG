@@ -25,9 +25,32 @@ def test_source_boundary_and_bounded_read(settings, tmp_path):
     (tmp_path / "outside.md").write_text("outside")
     with pytest.raises(ValueError):
         sources.text("../outside.md")
-    (settings.notes_dir / "link.md").symlink_to(tmp_path / "outside.md")
-    with pytest.raises(ValueError):
-        sources.text("link.md")
+    link = settings.notes_dir / "link.md"
+    outside = tmp_path / "outside.md"
+    try:
+        link.symlink_to(outside)
+        with pytest.raises(ValueError):
+            sources.text("link.md")
+    except OSError as exc:
+        # On Windows without Developer Mode / SeCreateSymbolicLinkPrivilege (WinError 1314),
+        # verify the same escaped-path guard via Path.resolve monkeypatch instead of skipping.
+        if getattr(exc, "winerror", None) != 1314:
+            raise
+        from pathlib import Path
+
+        link.write_text("placeholder")
+        orig_resolve = Path.resolve
+
+        def fake_resolve(self, *args, **kwargs):
+            if self.name == "link.md":
+                return outside
+            return orig_resolve(self, *args, **kwargs)
+
+        import unittest.mock
+
+        with unittest.mock.patch.object(Path, "resolve", fake_resolve):
+            with pytest.raises(ValueError):
+                sources.text("link.md")
     with pytest.raises(ValueError):
         sources.read_file("a.md", 1, 151)
     assert "Deploy" in sources.read_file("a.md", 2, 1).text

@@ -1,169 +1,124 @@
-# Gemini Agentic RAG
+# AgenticRAG v2
 
-An extension of Dave Ebbelaar's `ai-cookbook/knowledge/agentic-rag` tutorial, implementing dense + BM25 retrieval, RRF, cross-encoder reranking, dependency-aware query planning, corrective retrieval, and claim-level citation verification.
+A production-oriented, multi-model, adaptive Agentic RAG application evolving the original `gemini-agentic-rag` baseline while preserving every working retrieval, DAG-planning, corrective-retrieval, and deterministic citation-verification guarantee.
 
-**Only Gemini needs an API key.** Embeddings, BM25, the vector index, and reranking run locally. The eight supplied Markdown notes are synthetic sample data, including intentional ambiguities and inconsistent timings. Replace them with your own Markdown knowledge base for practical use.
-
-## Run it
-
-Use Python 3.12 and [uv](https://docs.astral.sh/uv/getting-started/installation/). Open a terminal **inside this extracted project folder**.
-
-```bash
-uv sync --locked
-```
-
-Copy `.env.example` to `.env`:
-
-```bash
-# Linux/macOS/WSL
-cp .env.example .env
-```
-
-```powershell
-# Windows PowerShell
-Copy-Item .env.example .env
-```
-
-Edit `.env` locally:
-
-```dotenv
-GEMINI_API_KEY=your_actual_key
-GEMINI_MODEL=gemini-3.6-flash
-```
-
-Get a key from [Google AI Studio](https://aistudio.google.com/apikey). Model availability depends on your account; `GEMINI_MODEL` accepts another available Gemini text model. `GOOGLE_API_KEY` is accepted as a fallback, but `GEMINI_API_KEY` takes precedence in this project. No OpenAI key is used. Never put a real key in committed files or chat logs.
-
-```bash
-uv run rag doctor
-uv run rag ingest
-uv run rag ask "Why does our nightly deploy job run at 03:47 UTC specifically?"
-```
-
-The first ingestion downloads the local embedding model. The first reranked search downloads the cross-encoder. Downloads require internet; the downloaded models then use CPU by default. The lockfile selects **CPU PyTorch on Linux and Windows**, avoiding CUDA downloads on AMD machines. macOS uses the PyPI wheel. No GPU is necessary for these sample documents.
-
-More examples:
-
-```bash
-uv run rag ask "Which service has the largest connection allocation, and what share of the total ceiling does it consume?" --trace runs/connection-trace.jsonl --output runs/connection-answer.json
-uv run rag ask "What was Nimbus Labs' revenue in 2025?"
-uv run rag ask "Are the European ETL runtimes consistent across the incident report and pipeline documentation?"
-uv run rag ask "Who may authorize a refund of exactly $50?"
-uv run rag search "database connection allocation" --mode rerank
-```
-
-Quote questions appropriately for your shell. In PowerShell, use single quotes when a question contains `$50` so `$` is not expanded as a variable.
-
-`search`, `ingest`, and retrieval-only evaluation make **no Gemini calls**. `ask` requires a working Gemini key and can incur API charges. A trace contains retrieved source text; it does not include the API key.
-
-## What happens for a question
+## Architecture
 
 ```mermaid
 flowchart TD
-    Q[Question] --> P[Dependency plan]
-    P --> H[Dense and BM25 retrieval]
-    H --> R[RRF and cross-encoder]
-    R --> E[Evidence assessment]
-    E -->|Missing or conflicting| C[Targeted queries and file reads]
-    C -->|Within retry budget| H
-    E -->|Supported findings| S[Answer synthesis]
-    S --> V[Quote and claim verification]
-    V -->|Repair once| S
-    V --> O[Coverage check and result]
+    U[User Question] --> POL["Policy Router\n(Optional Sarvam Prism -> DeepSeek fallback)"]
+    POL -->|DIRECT & allow_direct_answers=true| GEN_D["Gemma 4 31B\nDirect Answer (no fake citations)"]
+    POL -->|SINGLE_HOP| RET["Hybrid Retrieval\n(Dense Qdrant + BM25 + RRF + Cross-Encoder)"]
+    POL -->|MULTI_HOP| PLAN["DeepSeek V4.1 Flash\nDependency DAG Planner"]
+    PLAN --> RET
+    POL -->|needs_external_evidence & MCP enabled| MCP["Optional Read-Only MCP\n(Fetch + Git + Bounded Repo Tools)"]
+    MCP --> EXT["External Evidence Store\n(URI, tool, timestamp, SHA-256, untrusted=true)"]
+    RET --> ASSESS["DeepSeek V4.1 Flash\nEvidence Sufficiency Assessment"]
+    EXT --> ASSESS
+    ASSESS -->|Missing / Conflicting in MULTI_HOP| CORR["Targeted Queries, Literal Grep, Bounded Reads"]
+    CORR -->|Within correction_rounds| RET
+    ASSESS -->|Verified Findings| SYN["Gemma 4 31B\nAnswer Synthesis + Python Calculator"]
+    SYN --> VER["Deterministic Quote/Hash/Line Check\n+ DeepSeek Semantic Claim Verification"]
+    VER -->|Repair once| SYN
+    VER --> COV["DeepSeek Coverage Check & Final Answer"]
 ```
 
-- **Ingestion:** Heading-based sections become overlapping, token-bounded passages. Each preserves exact source text, character offsets, original line numbers, and a document hash. Dense search and BM25 share the same chunk IDs. Changed files replace their old chunks; deleted files are removed. An interrupted index write forces an explicit rebuild.
-- **Hybrid retrieval:** Up to 30 results per leg. BM25 preserves identifiers and their component words; dense search handles changes in wording. Reciprocal Rank Fusion uses one-based ranks and `sum(1 / (60 + rank))`. Duplicate IDs cannot vote twice in a ranking. BM25 IDF is floored for tiny-corpus common-term queries.
-- **Reranking:** A cross-encoder evaluates query/passage pairs, retaining six passages by default. Relevance scores are not evidence-sufficiency probabilities. Query input to the reranker is explicitly bounded; oversized passages raise an error rather than silently losing their tail.
-- **Planning:** A validated DAG specifies subquestions, required facts, and dependencies. Only verified findings from fully resolved prerequisites are substituted into dependent queries. Unresolved prerequisites block their dependents. Independent retrieval tasks can overlap; Gemini calls are serialized to protect the shared usage counters.
-- **Correction:** The assessor names gaps and proposes focused queries, literal grep patterns, or bounded reads of referenced files. The controller permits two corrective rounds per unresolved step and stops when a round yields no new evidence. The model does not get an unbounded loop.
-- **Verification:** Code checks evidence IDs, document versions, exact quotes and original line ranges. A separate Gemini call evaluates whether each entire claim is supported, including qualifications and conflicting passages. Missing or duplicate verdicts reject the claim. Final claims get one repair attempt, followed by a completeness check against the original question. Source hashes are checked again after model calls.
-- **Arithmetic:** Synthesis can call a bounded Python arithmetic tool. Calculated evidence records its expression, result, and source inputs. Semantic verification must also confirm the operands and operation are appropriate; executing arithmetic alone does not establish that.
+## Model Routing
 
-## Results and failure behavior
+| Provider | Model ID | Responsibilities |
+| --- | --- | --- |
+| Google Gemini API | `gemma-4-31b-it` (same-provider fallback: `gemma-4-26b-a4b-it`) | `synthesize`, optional `direct` answer generation |
+| DeepSeek API | `deepseek-flash` (DeepSeek V4.1 Flash) | `plan`, `assess`, `verify`, `coverage`, `baseline`, `route` (fallback) |
+| Sarvam AI (optional, direct HTTPX) | `sarvam-prism` (`POST /v2/systemone`) | Specialist retrieval-policy router (`DIRECT` / `SINGLE_HOP` / `MULTI_HOP`) |
+| Local CPU (zero API cost) | `all-MiniLM-L6-v2` + `ms-marco-MiniLM-L6-v2` | Embeddings, cross-encoder reranking |
 
-The structured result is in `rag/schemas.py`. Terminal output includes supported claims, quotes, source lines, unresolved requirements, and usage. Use `--json` for the full object.
+`GEMINI_VERIFY_MODEL` is retained temporarily in `Settings` as a deprecated compatibility option and is **not** used by the default multi-model routing (`verify` runs on DeepSeek V4.1 Flash alongside deterministic Python checks). Providers never silently cross-fall back to a different vendor.
 
-| Status | Meaning |
-| --- | --- |
-| `answered` | Supported claims passed the coverage check and all planned requirements resolved |
-| `partial` | Some supported claims are available; requirements or conflicts remain |
-| `insufficient_evidence` | No final claim survived verification |
-| `error` | A provider, indexing, budget, or execution failure prevented completion |
+## Why LangChain & LangGraph Were Rejected
 
-Provider failures are not disguised as knowledge abstentions. The CLI exits with code 2 for errors. Unknown information should not be supplied from model memory. Model-based support and coverage assessment remain fallible; these checks are not a formal guarantee of truth.
+After auditing the existing repository:
 
-The question budget defaults to 40 Gemini requests, 150,000 input tokens, 30,000 output tokens, and 180 seconds. Counters are shared across stages and model retries. A token limit can be detected after the response that crosses it; it is not a guaranteed dollar-spend cap. The deadline covers question processing after local models load. Cancelling an async run cannot forcibly terminate a CPU inference already running in a worker thread. Configure limits in `.env` or `Settings`.
+- **Document loading & splitting:** `rag/ingest.py` and `rag/tools.py` already implement heading-aware, token-bounded chunking preserving exact character/line offsets, SHA-256 hashes, and symlink/traversal safety. LangChain splitters do not offer stronger provenance invariants here.
+- **Orchestration:** `rag/pipeline.py` is a ~350-line typed, bounded DAG controller with shared usage budgets and zero hidden loops. Replacing it with LangGraph would add complexity without improving determinism or reliability.
+- **LLM providers:** `pydantic-ai-slim[google,openai]` already handles typed structured outputs, tool calling, retries, and unified `RunUsage` tracking across both Gemini and DeepSeek.
+- **Decision routing & MCP:** Direct `httpx` for Sarvam Prism (zero SDK bloat) and the official `mcp` Python SDK (optional extra) are cleaner and easier to audit.
 
-## Your own documents
+Accordingly, **zero LangChain or LangGraph dependencies were added**.
 
-Put UTF-8 Markdown files in a folder, then:
+## Credential Security (Default vs BYOK)
+
+- **Default mode:** Uses server-side `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, and optional `SARVAM_API_KEY` from environment or Streamlit Secrets. Secrets are **never** placed in frontend inputs, logs, exception bodies, or traces.
+- **BYOK mode:** Users enter their own Gemini (required), DeepSeek (required), and optional Sarvam keys in Streamlit password inputs.
+  - Missing Gemini or DeepSeek keys raise an explicit `CredentialError`.
+  - **Never** falls back from BYOK to platform credentials (including Sarvam Prism: if omitted in BYOK, routing falls back to the user's DeepSeek key).
+  - `os.environ` is **never mutated** with session credentials.
+  - `@st.cache_resource` caches **only** secret-free local retrieval models and index (`Settings.from_env(include_secrets=False)`).
+  - `rag/credentials.py` (`redact_secrets`) strips API keys, `AIza...`, `sk-...`, bearer tokens, and auth headers from diagnostics and UI traces.
+
+## Optional MCP Integration (Read-Only, Fail-Closed)
+
+Install optional MCP dependencies when needed:
 
 ```bash
-uv run rag --notes /path/to/markdown --index /path/to/index ingest
-uv run rag --notes /path/to/markdown --index /path/to/index ask "Your question"
+uv sync --extra mcp
 ```
 
-Or set `RAG_NOTES_DIR` and `RAG_INDEX_DIR` in `.env`. Paths are relative to your current working directory. Run `ingest` after source edits. A query fails when source hashes differ from the manifest; this prevents silently citing a stale index. For an interrupted update or a changed embedding/chunking configuration:
+- **Fetch MCP (`mcp-server-fetch`):** Disabled (fail-closed) unless `MCP_FETCH_ALLOWED_DOMAINS` (or the Streamlit session allowlist) is explicitly set. Enforces HTTP/HTTPS only, rejects embedded URL credentials, blocks private/loopback/link-local/metadata IPs (IPv4/IPv6 + DNS resolution check), revalidates redirects, enforces timeouts and response-size limits.
+- **Git MCP (`mcp-server-git`):** Strictly allowlisted to read-only tools only: `git_status`, `git_log`, `git_diff`, `git_diff_staged`, `git_diff_unstaged`, `git_show`. Write tools (`git_commit`, `git_add`, `git_reset`, `git_checkout`, `git_branch`) are blocked.
+- **Bounded Local Repo Tools (`rag/mcp/repo.py`):** Paired with Git MCP for working-tree file reading and literal substring search (root-allowlisted, rejects symlinks/traversal/`.git`/`.env`/`*.pem`/`*.key`, size & result caps, no shell).
+- **Provenance:** External evidence is tagged `mcp_fetch`, `git_committed`, or `repo_working_tree` with URI, server/tool identity, UTC retrieval timestamp, SHA-256 content hash, and `untrusted=True`. `rag/verification.py` deterministically verifies quotes and hashes against the captured snapshot in `ExternalEvidenceStore`.
 
-```bash
-uv run rag ingest --rebuild
+## Setup & Exact Commands
+
+```powershell
+# Install core dependencies (includes pydantic-ai-slim[google,openai] and httpx)
+uv sync
+
+# Optional: include MCP SDK and reference Fetch/Git servers
+uv sync --extra mcp
+
+# Configure server-side secrets (never commit .env)
+Copy-Item .env.example .env
+
+# Check configuration (no API calls or model downloads)
+uv run rag doctor
+
+# Build local Markdown index
+uv run rag ingest
+
+# Run the Streamlit UI (Default or BYOK mode with full execution traces)
+uv run streamlit run streamlit_app.py
+
+# Ask via CLI
+uv run rag ask "Why does our nightly deploy job run at 03:47 UTC specifically?" --mode adaptive
+uv run rag ask "What is the time complexity of binary search?" --mode adaptive --allow-direct
+uv run rag ask "Why does our nightly deploy run at 03:47 UTC?" --mode adaptive --enable-prism
 ```
 
-The source folder is read-only to the application. Source access rejects paths and symlinks escaping that folder, restricts reads to Markdown, limits document size and tool outputs, and uses literal grep without shell execution. The source directory cannot contain the index directory. Qdrant local mode supports this single-process use; do not run simultaneous CLI commands against the same index. Use a Qdrant server and coordinated ingestion if expanding to multiple workers.
+## Evaluation & Live Provider Checks
 
-PDF/DOCX extraction, OCR, a web UI, authentication, tenant isolation, and hosted deployment are outside this implementation. The corpus is sent to Gemini only as selected evidence during reasoning, not during local ingestion. This is a runnable local system with reliability checks, not a claim of tested high-scale service behavior.
+The original `evals/questions.jsonl` and `evals/results/retrieval-evaluation.json` are preserved unchanged. A separate v2 dataset (`evals/v2_questions.jsonl`) covers `DIRECT`, `SINGLE_HOP`, `MULTI_HOP`, conflicting evidence, missing evidence, MCP failure/Git inspection, verification failures, and abstention.
 
-## Evaluation
-
-```bash
+```powershell
+# Local test suite (uses mocked HTTP/SDK transports; no API keys required)
 uv run --group dev pytest -q
-uv run --group dev ruff check rag tests scripts
+uv run --group dev ruff check rag tests scripts streamlit_app.py
+
+# Retrieval-only evaluation (no API calls)
 uv run rag evaluate --modes dense bm25 hybrid rerank --output runs/retrieval-evaluation.json
+
+# Live provider smoke checks (require real API keys in .env)
+uv run rag eval-provider --provider gemini --output runs/live-gemini.json
+uv run rag eval-provider --provider deepseek --output runs/live-deepseek.json
+uv run rag eval-provider --provider prism --output runs/live-prism.json
+
+# Live Prism vs DeepSeek-only routing comparison (require real API keys in .env)
+uv run rag eval-routing --dataset evals/v2_questions.jsonl --output runs/routing-comparison.json
+
+# Live end-to-end ablation (paid API calls)
+uv run rag evaluate --dataset evals/v2_questions.jsonl --answers --modes dense hybrid rerank full adaptive --output runs/v2-answer-evaluation.json
 ```
 
-The included 21-question dataset covers paraphrases, exact identifiers, multiple documents, numerical inputs, contradictory timings, an unspecified refund boundary, and unanswerable questions. Source hashes bind labels to the supplied notes. Regenerate labels only after intentionally reviewing source changes:
+> **Note on mocked vs. live results:** All provider, MCP, Prism, and adaptive pipeline tests in `tests/` execute against **mocked transports/models** because no live API keys are stored in this workspace. No live Gemini/Gemma, DeepSeek, or Sarvam Prism benchmark scores are claimed until you run the live CLI commands above with your own keys.
 
-```bash
-uv run python scripts/build_eval_dataset.py
-```
-
-For the answer-level comparison, **this command makes paid Gemini calls for every question and mode**:
-
-```bash
-uv run rag evaluate --answers --modes grep dense hybrid rerank full --output runs/answer-evaluation.json
-```
-
-| Mode | Behavior |
-| --- | --- |
-| `grep` | Original exploratory list/grep/read strategy, using Gemini and shared final verification |
-| `dense` | Dense retrieval; one question, no corrective loop |
-| `bm25` | BM25 retrieval; one question, no corrective loop |
-| `hybrid` | Dense + BM25 + RRF; one question, no corrective loop |
-| `rerank` | Hybrid + cross-encoder; one question, no corrective loop |
-| `full` | Reranked hybrid retrieval + dependency planning + correction |
-
-Non-grep modes share assessment, synthesis, final verification and coverage checks. The grep baseline shares final verification and coverage, so it is a controlled adaptation of the original agent rather than a verbatim replay.
-
-Retrieval metrics: required-source-span recall@6, MRR@6, and novelty-discounted document nDCG@6 (repeat chunks from the same document earn no additional gain). Unanswerable questions are excluded from retrieval recall averages. The `full` and `rerank` one-shot retrieval metrics are identical; only answer-level evaluation exercises planning and correction. Answer evaluation records expected-status match, lexical keyword coverage, citation integrity, abstention on negative cases, errors, elapsed time, and token/request usage. Keyword coverage is **not factual accuracy**. Use the saved full answers for manual factual review.
-
-See `VALIDATION.md` for what was actually executed. No Gemini benchmark results are claimed without an API-backed run. These synthetic notes are too small to establish general retrieval quality.
-
-## Files to read
-
-| File | Responsibility |
-| --- | --- |
-| `rag/config.py` | Models, source/index paths, retrieval settings and budgets |
-| `rag/ingest.py`, `rag/store.py` | Chunking, persistent vectors, versioned source manifest |
-| `rag/retrieval.py`, `rag/models.py` | BM25, RRF, embedding model and cross-encoder |
-| `rag/schemas.py` | Typed plans, dependency validation, passages, claims, citations and results |
-| `rag/pipeline.py` | Dependencies, correction, synthesis and final outcome |
-| `rag/verification.py` | Deterministic citation validation and semantic verification |
-| `rag/tools.py` | Bounded file tools and arithmetic |
-| `rag/llm.py` | Gemini-only provider, stage prompts, shared usage and timeout |
-| `rag/baseline.py` | Exploratory file-search baseline |
-| `rag/cli.py`, `rag/evaluation.py` | Commands, output and ablation runner |
-| `tests/`, `evals/` | Behavioral tests, source-anchored questions, recorded local results |
-
-The original `1-build-tools.py` through `5-structured-output.py` remain as tutorial examples; scripts 3–5 now construct the Gemini model. Their simpler citation schemas are educational, not the verified pipeline. `6-production.py` forwards to the new CLI. `docs/ORIGINAL_README.md` and the other original background notes are retained for attribution and historical context; use this README for current setup and behavior.
-
-Original source: [Dave Ebbelaar's ai-cookbook](https://github.com/daveebbelaar/ai-cookbook/tree/main/knowledge/agentic-rag). The original MIT license is retained in `LICENSE`.
+Original project attribution: Dave Ebbelaar's `ai-cookbook/knowledge/agentic-rag` (MIT license retained in `LICENSE`).

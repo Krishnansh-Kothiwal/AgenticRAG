@@ -1,13 +1,22 @@
-"""Small transparent ablations; keyword coverage is NOT a factual-accuracy score."""
+"""Transparent evaluation harness for v1 and v2 Agentic RAG ablations.
+
+Clearly distinguishes ``retrieval_only``, ``mocked``, and ``live`` execution modes.
+Keyword coverage is NOT factual accuracy; use saved full answers for manual review.
+"""
+
+from __future__ import annotations
 
 import asyncio
 import json
 import math
 import statistics
 import time
+from typing import Any, Literal
 
 from .baseline import run_baseline
 from .pipeline import Pipeline
+from .providers.base import Budget
+from .routing import PolicyRouter
 from .tools import SourceFiles, digest
 from .verification import integrity_errors
 
@@ -16,6 +25,7 @@ def ranking_metrics(hits, gold, k=6):
     if not gold:
         return None
     covered, gains, seen_files = set(), [], set()
+    relevant_hits = 0
     first = 0
     for rank, hit in enumerate(hits[:k], 1):
         p = hit.passage
@@ -26,18 +36,22 @@ def ranking_metrics(hits, gold, k=6):
             and p.start_line <= g["end_line"]
             and p.end_line >= g["start_line"]
         }
+        if matches:
+            relevant_hits += 1
         gains.append(1 if matches and p.file not in seen_files else 0)
         seen_files.add(p.file)
         if matches and first == 0:
             first = rank
         covered |= matches
     dcg = sum(g / math.log2(i + 2) for i, g in enumerate(gains))
-    # First relevant chunk of each document earns gain; duplicate chunks earn none.
     ideal = sum(1 / math.log2(i + 2) for i in range(min(len({g["file"] for g in gold}), k)))
+    denom = max(len(hits[:k]), 1)
     return {
         f"required_span_recall@{k}": len(covered) / len(gold),
-        f"mrr@{k}": 1 / first if first else 0,
-        f"novel_document_ndcg@{k}": min(dcg / ideal, 1.0),
+        f"retrieval_precision@{k}": relevant_hits / denom,
+        f"context_relevance@{k}": relevant_hits / denom,
+        f"mrr@{k}": 1 / first if first else 0.0,
+        f"novel_document_ndcg@{k}": min(dcg / ideal, 1.0) if ideal > 0 else 0.0,
     }
 
 
@@ -48,13 +62,110 @@ def keyword_coverage(text, groups):
     return sum(any(option.casefold() in text for option in group) for group in groups) / len(groups)
 
 
-async def evaluate(dataset, retriever, settings, brain=None, modes=None):
+async def compare_routing_policies(
+    dataset,
+    settings,
+    brain,
+    prism_client=None,
+    *,
+    execution_mode: Literal["mocked", "live"] = "live",
+) -> dict[str, Any]:
+    """Compare Sarvam Prism vs DeepSeek-only retrieval-policy routing on labeled questions."""
+    rows = [
+        json.loads(line)
+        for line in dataset.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    labeled = [r for r in rows if r.get("expected_strategy")]
+    if not labeled:
+        raise ValueError("Dataset contains no 'expected_strategy' labels for routing comparison.")
+
+    configs: list[tuple[str, Any | None]] = [("deepseek_only", None)]
+    if prism_client is not None:
+        configs.append(("prism_with_deepseek_fallback", prism_client))
+
+    summary: dict[str, dict[str, Any]] = {}
+    records: list[dict[str, Any]] = []
+
+    for label, client in configs:
+        cfg = settings
+        if label == "deepseek_only" and settings.enable_prism:
+            from dataclasses import replace
+
+            cfg = replace(settings, enable_prism=False)
+        elif label != "deepseek_only" and not settings.enable_prism:
+            from dataclasses import replace
+
+            cfg = replace(settings, enable_prism=True)
+        router = PolicyRouter(cfg, brain, prism_client=client)
+        correct = 0
+        fallbacks = 0
+        latencies: list[float] = []
+        costs: list[float] = []
+        for row in labeled:
+            budget = Budget(cfg)
+            t0 = time.monotonic()
+            decision = await router.decide(row["question"], budget)
+            elapsed_ms = (time.monotonic() - t0) * 1000
+            matched = decision.strategy == row["expected_strategy"]
+            if matched:
+                correct += 1
+            if decision.fallback_used:
+                fallbacks += 1
+            latencies.append(elapsed_ms)
+            report = budget.report()
+            costs.append(report.get("estimated_cost_usd", 0.0))
+            records.append(
+                {
+                    "router": label,
+                    "id": row["id"],
+                    "expected_strategy": row["expected_strategy"],
+                    "predicted_strategy": decision.strategy,
+                    "correct": matched,
+                    "source": decision.source,
+                    "confidence": decision.confidence,
+                    "fallback_used": decision.fallback_used,
+                    "fallback_reason": decision.fallback_reason,
+                    "latency_ms": round(elapsed_ms, 2),
+                    "estimated_cost_usd": report.get("estimated_cost_usd", 0.0),
+                }
+            )
+        summary[label] = {
+            "execution_mode": execution_mode,
+            "questions": len(labeled),
+            "policy_accuracy": correct / len(labeled),
+            "fallback_rate": fallbacks / len(labeled),
+            "mean_latency_ms": round(statistics.mean(latencies), 2),
+            "total_estimated_cost_usd": round(sum(costs), 8),
+        }
+
+    return {
+        "dataset": str(dataset),
+        "execution_mode": execution_mode,
+        "summary": summary,
+        "records": records,
+    }
+
+
+async def evaluate(
+    dataset,
+    retriever,
+    settings,
+    brain=None,
+    modes=None,
+    *,
+    router: PolicyRouter | None = None,
+    execution_mode: Literal["retrieval_only", "mocked", "live"] | None = None,
+):
     modes = modes or ["dense", "hybrid", "rerank", "full"]
-    allowed = {"dense", "bm25", "hybrid", "rerank", "full", "grep"}
+    allowed = {"dense", "bm25", "hybrid", "rerank", "full", "grep", "adaptive"}
     if set(modes) - allowed:
         raise ValueError("Unknown evaluation modes")
     if "grep" in modes and brain is None:
-        raise ValueError("The exploratory grep baseline needs --answers and a Gemini key")
+        raise ValueError("The exploratory grep baseline needs --answers and configured API keys")
+    if execution_mode is None:
+        execution_mode = "retrieval_only" if brain is None else "live"
+
     rows = [
         json.loads(line)
         for line in dataset.read_text(encoding="utf-8").splitlines()
@@ -67,37 +178,89 @@ async def evaluate(dataset, retriever, settings, brain=None, modes=None):
         for file, expected in row.get("source_hashes", {}).items():
             if digest(sources.text(file)) != expected:
                 raise ValueError(f"Evaluation labels are stale for {file}; regenerate labels")
+
     records = []
     for mode in modes:
         for row in rows:
             started = time.monotonic()
-            result = {"id": row["id"], "mode": mode, "question": row["question"]}
+            result: dict[str, Any] = {
+                "id": row["id"],
+                "mode": mode,
+                "question": row["question"],
+                "execution_mode": execution_mode,
+            }
             if mode != "grep":
-                search_mode = "rerank" if mode == "full" else mode
+                search_mode = "rerank" if mode in {"full", "adaptive"} else mode
                 hits = await asyncio.to_thread(retriever.search, row["question"], search_mode)
-                result["retrieval"] = ranking_metrics(hits, row["gold"])
+                result["retrieval"] = ranking_metrics(hits, row.get("gold", []))
                 result["retrieved_ids"] = [h.passage.id for h in hits]
                 result["retrieval_seconds"] = time.monotonic() - started
             if brain:
                 if mode == "grep":
                     answer = await run_baseline(row["question"], settings, brain)
                 else:
-                    answer = await Pipeline(settings, retriever, brain).run(row["question"], mode)
+                    answer = await Pipeline(
+                        settings, retriever, brain, router=router
+                    ).run(row["question"], mode)
                 result["answer"] = answer.model_dump()
-                text = " ".join(c.text for c in answer.claims)
+                text = (
+                    answer.direct_answer
+                    if answer.status == "direct" and answer.direct_answer
+                    else " ".join(c.text for c in answer.claims)
+                )
                 result["answer_keyword_coverage"] = keyword_coverage(text, row.get("keywords", []))
-                result["expected_status_match"] = answer.status in row.get("expected_statuses", [])
+                expected_statuses = row.get("expected_statuses", [])
+                if expected_statuses:
+                    result["expected_status_match"] = answer.status in expected_statuses
                 cited = {p.id: p for p in answer.evidence}
                 checks = [not integrity_errors(c, cited, sources) for c in answer.claims]
                 result["citation_integrity_rate"] = sum(checks) / len(checks) if checks else None
+                result["faithfulness_proxy"] = (
+                    1.0
+                    if answer.claims and all(checks)
+                    else 0.0
+                    if answer.claims
+                    else None
+                )
                 if row.get("unanswerable"):
                     result["correct_abstention"] = answer.status == "insufficient_evidence"
+                if row.get("expected_strategy") and answer.policy_decision:
+                    result["policy_accuracy"] = (
+                        answer.policy_decision.get("strategy") == row["expected_strategy"]
+                    )
+                if answer.plan is not None and row.get("expected_strategy") in {
+                    "SINGLE_HOP",
+                    "MULTI_HOP",
+                }:
+                    expected_multi = row["expected_strategy"] == "MULTI_HOP"
+                    actual_multi = len(answer.plan.steps) > 1 or answer.strategy == "multi_hop"
+                    result["planner_accuracy"] = actual_multi == expected_multi
+                if answer.steps:
+                    # Sufficiency classification check on answerable vs unanswerable rows.
+                    if row.get("unanswerable"):
+                        result["sufficiency_accuracy"] = all(
+                            s.status != "resolved" for s in answer.steps
+                        )
+                    elif row.get("has_conflict"):
+                        result["sufficiency_accuracy"] = any(
+                            s.status == "conflicting" for s in answer.steps
+                        )
+                    elif row.get("gold"):
+                        result["sufficiency_accuracy"] = any(
+                            s.status == "resolved" for s in answer.steps
+                        )
+                    corrected = any(s.rounds > 1 for s in answer.steps)
+                    if corrected:
+                        result["corrective_effectiveness"] = any(
+                            s.status == "resolved" and s.rounds > 1 for s in answer.steps
+                        )
                 result["error"] = answer.status == "error"
             records.append(result)
+
     summary = {}
     for mode in modes:
         subset = [r for r in records if r["mode"] == mode]
-        values = {}
+        values: dict[str, Any] = {"execution_mode": execution_mode}
         keys = {key for r in subset for key in (r.get("retrieval") or {})}
         for key in sorted(keys):
             values[key] = statistics.mean(r["retrieval"][key] for r in subset if r.get("retrieval"))
@@ -106,26 +269,40 @@ async def evaluate(dataset, retriever, settings, brain=None, modes=None):
             "answer_keyword_coverage",
             "expected_status_match",
             "citation_integrity_rate",
+            "faithfulness_proxy",
             "correct_abstention",
+            "policy_accuracy",
+            "planner_accuracy",
+            "sufficiency_accuracy",
+            "corrective_effectiveness",
             "error",
         ]:
             samples = [r[key] for r in subset if r.get(key) is not None]
             if samples:
                 values[key] = statistics.mean(samples)
         if brain:
-            for key in ["requests", "input_tokens", "output_tokens", "elapsed_seconds"]:
+            for key in [
+                "requests",
+                "model_calls",
+                "input_tokens",
+                "output_tokens",
+                "estimated_cost_usd",
+                "elapsed_seconds",
+            ]:
                 values[f"mean_{key}"] = statistics.mean(
                     r["answer"]["usage"].get(key, 0) for r in subset
                 )
         summary[mode] = values
+
     return {
         "dataset": str(dataset),
+        "execution_mode": execution_mode,
         "questions": len(rows),
         "notes": [
+            f"Execution mode: {execution_mode}. Never conflate mocked tests with live benchmarks.",
             "Tiny synthetic corpus; results do not establish production quality.",
-            "Keyword coverage is lexical matching, not factual correctness.",
-            "Full and rerank have identical one-shot retrieval metrics; only --answers measures planning/correction.",
-            "The grep baseline shares final verification for a fairer retrieval-strategy comparison.",
+            "Keyword coverage and faithfulness_proxy are automated proxies, not formal proofs.",
+            "Full/adaptive/rerank share identical one-shot retrieval metrics; only --answers measures routing/planning/correction.",
         ],
         "summary": summary,
         "records": records,

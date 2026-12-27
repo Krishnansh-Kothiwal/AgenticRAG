@@ -10,13 +10,20 @@ from .schemas import Answer
 
 
 def render(answer: Answer) -> str:
-    rows = [f"Status: {answer.status}", ""]
+    rows = [f"Status: {answer.status}"]
+    if answer.strategy:
+        rows.append(f"Strategy: {answer.strategy}")
+    rows.append("")
+    if answer.status == "direct" and answer.direct_answer:
+        rows.append("[DIRECT ANSWER - NOT GROUNDED IN RETRIEVED DOCUMENTS]")
+        rows.append(answer.direct_answer)
     by_id = {p.id: p for p in answer.evidence}
     for claim in answer.claims:
         rows.append(f"- {claim.text}")
         for c in claim.citations:
             p = by_id[c.evidence_id]
-            rows.append(f"  [{p.file}:{c.start_line}-{c.end_line}]")
+            loc = p.uri or p.file
+            rows.append(f"  [{p.source_type}] [{loc}:{c.start_line}-{c.end_line}]")
             rows.append(f"  > {c.quote}")
             if p.kind == "calculation":
                 rows.extend(
@@ -32,37 +39,141 @@ def render(answer: Answer) -> str:
 
 
 def make_parser():
-    p = argparse.ArgumentParser(description="Gemini hybrid agentic RAG over local Markdown")
+    p = argparse.ArgumentParser(description="Agentic RAG v2 multi-model evidence-verified RAG")
     p.add_argument("--notes", type=Path, help="Override the Markdown source directory")
     p.add_argument("--index", type=Path, help="Override the local index directory")
     sub = p.add_subparsers(dest="command", required=True)
+
     sub.add_parser("doctor", help="Inspect configuration without model downloads or API calls")
+
     ingest = sub.add_parser("ingest", help="Build or update the source index")
     ingest.add_argument("--rebuild", action="store_true")
+
     ask = sub.add_parser("ask", help="Answer a question")
     ask.add_argument("question")
     ask.add_argument(
-        "--mode", choices=["full", "dense", "hybrid", "rerank", "bm25", "grep"], default="full"
+        "--mode",
+        choices=["adaptive", "full", "dense", "hybrid", "rerank", "bm25", "grep"],
+        default="full",
     )
+    ask.add_argument("--allow-direct", action="store_true", help="Permit ungrounded DIRECT answers")
+    ask.add_argument("--enable-prism", action="store_true", help="Use Sarvam Prism for policy routing")
     ask.add_argument("--json", action="store_true")
     ask.add_argument("--trace", type=Path, help="JSONL events; includes retrieved source text")
     ask.add_argument("--output", type=Path, help="Save the structured answer as JSON")
-    search = sub.add_parser("search", help="Inspect retrieval without a Gemini call")
+
+    search = sub.add_parser("search", help="Inspect retrieval without an LLM call")
     search.add_argument("query")
     search.add_argument("--mode", choices=["dense", "bm25", "hybrid", "rerank"], default="rerank")
+
     evaluate = sub.add_parser("evaluate", help="Run retrieval or answer ablations")
     evaluate.add_argument("--dataset", type=Path, default=Path("evals/questions.jsonl"))
     evaluate.add_argument(
-        "--answers", action="store_true", help="Also run paid Gemini answer evaluations"
+        "--answers", action="store_true", help="Also run paid live LLM answer evaluations"
     )
-    evaluate.add_argument("--modes", nargs="+", default=["dense", "hybrid", "rerank", "full"])
+    evaluate.add_argument(
+        "--modes", nargs="+", default=["dense", "hybrid", "rerank", "full"]
+    )
+    evaluate.add_argument("--allow-direct", action="store_true")
+    evaluate.add_argument("--enable-prism", action="store_true")
     evaluate.add_argument("--output", type=Path, default=Path("runs/evaluation.json"))
+
+    eval_provider = sub.add_parser(
+        "eval-provider", help="Run a live smoke evaluation for one provider (requires API key)"
+    )
+    eval_provider.add_argument("--provider", choices=["gemini", "deepseek", "prism"], required=True)
+    eval_provider.add_argument("--output", type=Path, default=None)
+
+    eval_routing = sub.add_parser(
+        "eval-routing",
+        help="Compare Sarvam Prism vs DeepSeek-only routing on labeled dataset (live API calls)",
+    )
+    eval_routing.add_argument("--dataset", type=Path, default=Path("evals/v2_questions.jsonl"))
+    eval_routing.add_argument("--allow-direct", action="store_true")
+    eval_routing.add_argument("--output", type=Path, default=Path("runs/routing-comparison.json"))
     return p
 
 
 def save_json(path: Path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def _build_brain(settings: Settings):
+    """Build MultiModelBrain when both keys exist; otherwise keep legacy Gemini error message."""
+    if not settings.api_key:
+        raise ValueError("Set GEMINI_API_KEY in .env or Streamlit Secrets.")
+    if settings.deepseek_api_key:
+        from .llm import MultiModelBrain
+
+        return MultiModelBrain(settings)
+    from .llm import Gemini
+
+    return Gemini(settings)
+
+
+async def _run_live_provider_check(provider: str, settings: Settings) -> dict:
+    from .providers.base import Budget
+    from .schemas import DirectAnswer, RouteDecisionOutput
+
+    budget = Budget(settings)
+    if provider == "gemini":
+        from .providers.gemini import GeminiAdapter
+
+        adapter = GeminiAdapter(settings)
+        out = await adapter.complete(
+            "direct",
+            DirectAnswer,
+            {"question": "Say OK in one sentence."},
+            budget,
+        )
+        return {
+            "execution_mode": "live",
+            "provider": "gemini",
+            "model": settings.model,
+            "ok": True,
+            "output_preview": out.answer[:120],
+            "usage": budget.report(),
+        }
+    if provider == "deepseek":
+        from .providers.deepseek import DeepSeekAdapter
+
+        adapter = DeepSeekAdapter(settings)
+        out = await adapter.complete(
+            "route",
+            RouteDecisionOutput,
+            {
+                "question": "Why does the nightly deploy run at 03:47 UTC?",
+                "allow_direct_answers": False,
+                "mcp_enabled": False,
+            },
+            budget,
+        )
+        return {
+            "execution_mode": "live",
+            "provider": "deepseek",
+            "model": settings.deepseek_model,
+            "ok": True,
+            "decision": out.model_dump(),
+            "usage": budget.report(),
+        }
+    from .providers.prism import PrismClient
+
+    client = PrismClient(settings)
+    decision = await client.classify_policy(
+        "Why does the nightly deploy run at 03:47 UTC?",
+        allow_direct_answers=False,
+        budget=budget,
+        mcp_enabled=False,
+    )
+    return {
+        "execution_mode": "live",
+        "provider": "prism",
+        "model": settings.prism_model,
+        "ok": True,
+        "decision": decision.model_dump(),
+        "usage": budget.report(),
+    }
 
 
 def main(argv=None):
@@ -72,6 +183,10 @@ def main(argv=None):
         settings.notes_dir = args.notes.resolve()
     if args.index:
         settings.index_dir = args.index.resolve()
+    if getattr(args, "allow_direct", False):
+        settings.allow_direct_answers = True
+    if getattr(args, "enable_prism", False):
+        settings.enable_prism = True
     settings.__post_init__()
     trace = None
     index = None
@@ -79,22 +194,80 @@ def main(argv=None):
         if args.command == "doctor":
             checks = {
                 "gemini_key_configured": bool(settings.api_key),
+                "deepseek_key_configured": bool(settings.deepseek_api_key),
+                "sarvam_key_configured": bool(settings.prism_api_key),
                 "gemini_model": settings.model,
+                "deepseek_model": settings.deepseek_model,
+                "prism_enabled": settings.enable_prism,
+                "prism_model": settings.prism_model,
+                "allow_direct_answers": settings.allow_direct_answers,
+                "mcp_enabled": settings.mcp_enabled,
+                "mcp_fetch_allowed_domains": list(settings.mcp_fetch_allowed_domains),
+                "mcp_repo_roots": list(settings.mcp_repo_roots),
                 "notes_directory": str(settings.notes_dir),
                 "notes_exist": settings.notes_dir.is_dir(),
                 "index_exists": (settings.index_dir / "manifest.json").exists(),
                 "device": settings.device,
                 "dependencies": {
                     x: importlib.util.find_spec(x) is not None
-                    for x in ["pydantic_ai", "qdrant_client", "sentence_transformers", "torch"]
+                    for x in [
+                        "pydantic_ai",
+                        "openai",
+                        "httpx",
+                        "qdrant_client",
+                        "sentence_transformers",
+                        "torch",
+                        "mcp",
+                        "streamlit",
+                    ]
                 },
             }
             print(json.dumps(checks, indent=2))
             return 0
-        if args.command == "ask" or (args.command == "evaluate" and args.answers):
-            from .llm import Gemini
 
-            brain = Gemini(settings)
+        if args.command == "eval-provider":
+            report = asyncio.run(_run_live_provider_check(args.provider, settings))
+            if args.output:
+                save_json(args.output, report)
+            print(json.dumps(report, indent=2))
+            return 0
+
+        if args.command == "eval-routing":
+            from .evaluation import compare_routing_policies
+            from .providers.deepseek import DeepSeekAdapter
+            from .providers.prism import PrismClient
+
+            brain_reasoner = DeepSeekAdapter(settings)
+
+            class _ReasonerOnly:
+                async def complete(self, stage, output_type, payload, budget, tools=()):
+                    return await brain_reasoner.complete(stage, output_type, payload, budget, tools)
+
+            prism = PrismClient(settings) if settings.prism_api_key else None
+            report = asyncio.run(
+                compare_routing_policies(
+                    args.dataset,
+                    settings,
+                    _ReasonerOnly(),
+                    prism_client=prism,
+                    execution_mode="live",
+                )
+            )
+            save_json(args.output, report)
+            print(json.dumps(report["summary"], indent=2))
+            print(f"Saved {args.output}")
+            return 0
+
+        brain = None
+        router = None
+        if args.command == "ask" or (args.command == "evaluate" and args.answers):
+            brain = _build_brain(settings)
+            from .providers.prism import PrismClient
+            from .routing import PolicyRouter
+
+            prism = PrismClient(settings) if (settings.enable_prism and settings.prism_api_key) else None
+            router = PolicyRouter(settings, brain, prism_client=prism)
+
         if args.command == "ask" and args.trace:
             args.trace.parent.mkdir(parents=True, exist_ok=True)
             trace = args.trace.open("w", encoding="utf-8")
@@ -120,7 +293,7 @@ def main(argv=None):
                 print(json.dumps(index.ingest(args.rebuild), indent=2))
                 return 0
             index.load()
-            needs_reranker = args.command == "evaluate" or args.mode in {"full", "rerank"}
+            needs_reranker = args.command == "evaluate" or args.mode in {"full", "rerank", "adaptive"}
             reranker = (
                 Reranker(settings.reranker_model, settings.device) if needs_reranker else None
             )
@@ -144,6 +317,8 @@ def main(argv=None):
                         settings,
                         brain if args.answers else None,
                         args.modes,
+                        router=router,
+                        execution_mode="live" if args.answers else "retrieval_only",
                     )
                 )
                 save_json(args.output, report)
@@ -153,13 +328,15 @@ def main(argv=None):
             from .pipeline import Pipeline
 
             answer = asyncio.run(
-                Pipeline(settings, retriever, brain, event).run(args.question, args.mode)
+                Pipeline(settings, retriever, brain, event, router=router).run(
+                    args.question, args.mode
+                )
             )
         if args.output:
             save_json(args.output, answer.model_dump())
         print(answer.model_dump_json(indent=2) if args.json else render(answer))
         return 2 if answer.status == "error" else 0
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, ImportError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
     finally:

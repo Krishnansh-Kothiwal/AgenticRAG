@@ -1,14 +1,29 @@
-"""Explicit controller: plan → retrieve → assess/correct → synthesize → verify."""
+"""Explicit controller: (optional policy) → plan → retrieve → assess/correct → synthesize → verify."""
+
+from __future__ import annotations
 
 import asyncio
 import json
 import logging
 import re
 from collections.abc import Callable
+from typing import Any
 
 from .config import Settings
 from .llm import Budget
-from .schemas import Answer, Assessment, Coverage, Draft, Passage, Plan, Step, StepResult
+from .routing import PolicyRouter
+from .schemas import (
+    Answer,
+    Assessment,
+    Coverage,
+    DirectAnswer,
+    Draft,
+    Passage,
+    Plan,
+    PolicyDecision,
+    Step,
+    StepResult,
+)
 from .tools import SourceFiles, digest
 from .tools import calculate as arithmetic
 from .verification import verify_claims
@@ -17,15 +32,41 @@ logger = logging.getLogger(__name__)
 
 
 class Pipeline:
-    def __init__(self, settings: Settings, retriever, brain, event: Callable | None = None):
+    def __init__(
+        self,
+        settings: Settings,
+        retriever,
+        brain,
+        event: Callable | None = None,
+        *,
+        router: PolicyRouter | None = None,
+        external_store: Any | None = None,
+        mcp_manager: Any | None = None,
+    ):
         self.settings = settings
         self.retriever = retriever
         self.brain = brain
         self.sources = SourceFiles(settings.notes_dir, settings.max_file_bytes)
         self.event = event or (lambda event: None)
+        self.router = router
+        self.external_store = external_store
+        self.mcp_manager = mcp_manager
+        self._trace: list[dict[str, Any]] = []
+        self._mcp_calls: list[dict[str, Any]] = []
 
     def emit(self, kind: str, **data):
-        self.event({"event": kind, **data})
+        record = {"event": kind, **data}
+        self._trace.append(record)
+        self.event(record)
+
+    def _model_info(self) -> dict[str, Any]:
+        info_fn = getattr(self.brain, "model_info", None)
+        if callable(info_fn):
+            return info_fn()
+        return {
+            "generation": {"provider": "gemini", "model": self.settings.model},
+            "reasoning": {"provider": "gemini", "model": self.settings.model},
+        }
 
     def packet(self, evidence: dict[str, Passage], preferred_ids=()) -> list[dict]:
         result, length = [], 0
@@ -42,17 +83,103 @@ class Pipeline:
             length += size
         return result
 
+    async def _run_mcp_if_requested(
+        self,
+        question: str,
+        policy: PolicyDecision | None,
+        evidence: dict[str, Passage],
+        budget: Budget,
+    ) -> None:
+        if (
+            self.mcp_manager is None
+            or not self.settings.mcp_enabled
+            or (policy is not None and not policy.needs_external_evidence)
+        ):
+            return
+        try:
+            passages, call_logs = await self.mcp_manager.gather_for_question(
+                question=question,
+                budget=budget,
+            )
+            for log_entry in call_logs:
+                self._mcp_calls.append(log_entry)
+                self.emit("mcp_call", **log_entry)
+            for p in passages:
+                evidence[p.id] = p
+                if self.external_store is not None:
+                    self.external_store.register(p)
+        except Exception as exc:
+            entry = {"ok": False, "error_type": type(exc).__name__, "tool": "mcp_manager"}
+            self._mcp_calls.append(entry)
+            self.emit("mcp_error", **entry)
+
     async def run(self, question: str, mode: str = "full") -> Answer:
         if not question.strip() or len(question) > 5000:
             raise ValueError("Question must contain 1–5000 characters")
         budget = Budget(self.settings)
+        self._trace = []
+        self._mcp_calls = []
         evidence: dict[str, Passage] = {}
         results: dict[str, StepResult] = {}
         plan = None
+        policy: PolicyDecision | None = None
+        active_strategy: str = mode
+
         try:
-            self.retriever.index.assert_fresh()
             async with asyncio.timeout(budget.remaining()):
-                if mode == "full":
+                if mode == "adaptive":
+                    router = self.router or PolicyRouter(self.settings, self.brain)
+                    try:
+                        files = self.sources.list_files()[:100]
+                    except (OSError, ValueError):
+                        files = []
+                    policy = await router.decide(question, budget, available_files=files)
+                    self.emit("policy", decision=policy.model_dump())
+
+                    if policy.strategy == "DIRECT" and self.settings.allow_direct_answers:
+                        direct = await self.brain.complete(
+                            "direct",
+                            DirectAnswer,
+                            {"question": question},
+                            budget,
+                        )
+                        text = direct.answer
+                        if direct.caveats:
+                            text += "\n\nCaveats:\n" + "\n".join(f"- {c}" for c in direct.caveats)
+                        self.emit("direct_answer", length=len(text))
+                        return Answer(
+                            question=question,
+                            status="direct",
+                            strategy="direct",
+                            direct_answer=text,
+                            claims=[],
+                            evidence=[],
+                            policy_decision=policy.model_dump(),
+                            mcp_calls=list(self._mcp_calls),
+                            trace=list(self._trace),
+                            model_info=self._model_info(),
+                            usage=budget.report(),
+                        )
+
+                    if policy.strategy == "SINGLE_HOP":
+                        active_strategy = "single_hop"
+                        effective_mode = "rerank"
+                    else:
+                        active_strategy = "multi_hop"
+                        effective_mode = "full"
+                else:
+                    effective_mode = mode
+                    if mode == "full":
+                        active_strategy = "multi_hop"
+                    elif mode == "rerank":
+                        active_strategy = "single_hop"
+
+                self.retriever.index.assert_fresh()
+
+                if policy is not None and policy.needs_external_evidence:
+                    await self._run_mcp_if_requested(question, policy, evidence, budget)
+
+                if effective_mode == "full":
                     plan = await self.brain.complete(
                         "plan",
                         Plan,
@@ -63,7 +190,8 @@ class Pipeline:
                         raise ValueError("Planner exceeded the configured step limit")
                 else:
                     plan = Plan(steps=[Step(id="s1", question=question, required_facts=[question])])
-                self.emit("plan", plan=plan.model_dump())
+                self.emit("plan", plan=plan.model_dump(), strategy=active_strategy)
+
                 pending = {s.id: s for s in plan.steps}
                 while pending:
                     ready = [s for s in pending.values() if set(s.depends_on) <= results.keys()]
@@ -71,12 +199,23 @@ class Pipeline:
                         raise ValueError("Plan has unresolved dependencies")
                     # Independent retrieval/assessment tasks share one usage budget and deadline.
                     batch = await asyncio.gather(
-                        *[self.resolve(s, results, evidence, budget, mode) for s in ready]
+                        *[
+                            self.resolve(s, results, evidence, budget, effective_mode)
+                            for s in ready
+                        ]
                     )
                     for outcome in batch:
                         results[outcome.step_id] = outcome
                         pending.pop(outcome.step_id)
-                output = await self.finish(question, plan, list(results.values()), evidence, budget)
+                output = await self.finish(
+                    question,
+                    plan,
+                    list(results.values()),
+                    evidence,
+                    budget,
+                    strategy=active_strategy,
+                    policy=policy,
+                )
                 self.retriever.index.assert_fresh()
                 return output
         except asyncio.CancelledError:
@@ -84,41 +223,51 @@ class Pipeline:
         except Exception as exc:
             diagnostic = getattr(self.brain, "last_error", None)
             if diagnostic:
-                logger.exception(
-                    "GEMINI REQUEST FAILED | %s",
-                    json.dumps(diagnostic, ensure_ascii=False, default=str),
+                logger.error(
+                    "Model request failed | provider=%s stage=%s model=%s type=%s status=%s code=%s",
+                    diagnostic.get("provider"),
+                    diagnostic.get("stage"),
+                    diagnostic.get("model"),
+                    diagnostic.get("exception_type"),
+                    diagnostic.get("status_code"),
+                    diagnostic.get("provider_error_code"),
                 )
+                parts = [
+                    f"Provider: {diagnostic.get('provider') or 'unknown'}",
+                    f"Stage: {diagnostic.get('stage')}",
+                    f"Model: {diagnostic.get('model')}",
+                    f"Error type: {diagnostic.get('exception_type') or type(exc).__name__}",
+                ]
+                if diagnostic.get("status_code") is not None:
+                    parts.append(f"HTTP status: {diagnostic.get('status_code')}")
+                if diagnostic.get("provider_error_code"):
+                    parts.append(f"Provider code: {diagnostic.get('provider_error_code')}")
+                if diagnostic.get("retry_after") is not None:
+                    parts.append(f"Retry after: {diagnostic.get('retry_after')}")
+                message = "\n".join(parts)
             else:
-                logger.exception(
-                    "PIPELINE FAILED OUTSIDE GEMINI REQUEST | "
-                    "exception=%s message=%s",
+                logger.error(
+                    "Pipeline failed outside model request | exception=%s",
                     type(exc).__name__,
-                    str(exc),
                 )
-            # Preserve exact failure location in the returned answer.
-            if diagnostic:
                 message = (
-                    f"Stage: {diagnostic['stage']}\n"
-                    f"Model: {diagnostic['model']}\n"
-                    f"Exception: {diagnostic['exception']}\n"
-                    f"HTTP status: {diagnostic['status_code']}\n"
-                    f"Provider code: {diagnostic['provider_error_code']}\n"
-                    f"Provider type: {diagnostic['provider_error_type']}\n"
-                    f"Provider response: {diagnostic['provider_body']}\n"
-                    f"Retry after: {diagnostic['retry_after']}\n"
-                    f"Underlying cause: {diagnostic['cause_type']}: "
-                    f"{diagnostic['cause_message']}"
+                    f"{type(exc).__name__}: pipeline failed; check configuration, "
+                    "credentials, and budgets."
                 )
-            else:
-                message = (
-                    f"Failure outside model request: "
-                    f"{type(exc).__name__}: {str(exc)}"
-                )
+            self.emit("error", error_type=type(exc).__name__)
             return Answer(
                 question=question,
                 status="error",
+                strategy=active_strategy if active_strategy in {
+                    "direct", "single_hop", "multi_hop", "baseline",
+                    "dense", "bm25", "hybrid", "rerank", "full",
+                } else None,
                 plan=plan,
                 steps=list(results.values()),
+                policy_decision=policy.model_dump() if policy else None,
+                mcp_calls=list(self._mcp_calls),
+                trace=list(self._trace),
+                model_info=self._model_info(),
                 usage=budget.report(),
                 error=message,
             )
@@ -134,12 +283,17 @@ class Pipeline:
             query = query.replace("{{" + dependency.step_id + "}}", supported[:1000])
         if re.search(r"\{\{.+?\}\}", query):
             return StepResult(step_id=step.id, status="blocked", missing=[step.question])
-        local: dict[str, Passage] = {}
+        # Seed local view with any already-gathered external MCP evidence.
+        local: dict[str, Passage] = {
+            k: v for k, v in evidence.items() if v.source_type != "local"
+        }
         seen_queries = set()
         assessment = None
         correction_limit = self.settings.correction_rounds if mode == "full" else 0
         corrections = [query[:3000]]
         previous_fingerprint = None
+        valid = []
+        errors = {}
         for round_number in range(correction_limit + 1):
             budget.remaining()
             before = set(local)
@@ -155,6 +309,8 @@ class Pipeline:
                     step=step.id,
                     round=round_number,
                     query=search,
+                    mode=search_mode,
+                    hit_count=len(hits),
                     hits=[h.model_dump() for h in hits],
                 )
                 for h in hits:
@@ -169,9 +325,10 @@ class Pipeline:
                         self.emit("tool_error", step=step.id, tool="read_file")
                 for pattern in assessment.exact_patterns:
                     try:
-                        for p in self.sources.grep(pattern):
+                        found = self.sources.grep(pattern)
+                        for p in found:
                             local[p.id] = p
-                        self.emit("grep", step=step.id, pattern=pattern)
+                        self.emit("grep", step=step.id, pattern=pattern, hits=len(found))
                     except (ValueError, OSError, UnicodeError):
                         self.emit("tool_error", step=step.id, tool="grep")
             evidence.update(local)
@@ -198,9 +355,17 @@ class Pipeline:
                 round=round_number,
                 status=assessment.status,
                 missing=assessment.missing,
+                conflicts=assessment.conflicts,
+                proposed_queries=assessment.queries,
             )
             valid, errors = await verify_claims(
-                assessment.findings, visible, self.sources, self.brain, budget, packet
+                assessment.findings,
+                visible,
+                self.sources,
+                self.brain,
+                budget,
+                packet,
+                external_store=self.external_store,
             )
             if (
                 assessment.status == "sufficient"
@@ -228,7 +393,17 @@ class Pipeline:
             rounds=round_number + 1,
         )
 
-    async def finish(self, question, plan, steps, evidence, budget):
+    async def finish(
+        self,
+        question,
+        plan,
+        steps,
+        evidence,
+        budget,
+        *,
+        strategy: str | None = None,
+        policy: PolicyDecision | None = None,
+    ):
         preferred = [
             c.evidence_id for s in steps for finding in s.findings for c in finding.citations
         ]
@@ -256,7 +431,9 @@ class Pipeline:
                 document_hash=digest(text),
                 text=text,
                 kind="calculation",
+                source_type="calculation",
                 derived_from=evidence_ids,
+                untrusted=False,
             )
             visible[p.id] = p
             evidence[p.id] = p
@@ -290,6 +467,7 @@ class Pipeline:
                 self.brain,
                 budget,
                 [p.model_dump() for p in visible.values()],
+                external_store=self.external_store,
             )
             self.emit("verification", attempt=attempt, accepted=len(accepted), rejected=errors)
             if not errors:
@@ -314,6 +492,11 @@ class Pipeline:
                 },
                 budget,
             )
+            self.emit(
+                "coverage",
+                complete=coverage.complete,
+                missing_requirements=coverage.missing_requirements,
+            )
             if not coverage.complete or coverage.missing_requirements:
                 unresolved.extend(coverage.missing_requirements or [question])
         unresolved = list(dict.fromkeys(unresolved))
@@ -326,10 +509,15 @@ class Pipeline:
         return Answer(
             question=question,
             status=status,
+            strategy=strategy,
             claims=accepted,
             evidence=[evidence[i] for i in sorted(used)],
             missing=unresolved,
             plan=plan,
             steps=steps,
+            policy_decision=policy.model_dump() if policy else None,
+            mcp_calls=list(self._mcp_calls),
+            trace=list(self._trace),
+            model_info=self._model_info(),
             usage=budget.report(),
         )

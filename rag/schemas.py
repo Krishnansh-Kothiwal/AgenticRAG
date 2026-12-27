@@ -2,6 +2,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+RetrievalStrategy = Literal["DIRECT", "SINGLE_HOP", "MULTI_HOP"]
+SourceType = Literal["local", "mcp_fetch", "git_committed", "repo_working_tree", "calculation"]
+
 
 class Schema(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -19,6 +22,13 @@ class Passage(Schema):
     text: str
     kind: Literal["source", "calculation"] = "source"
     derived_from: list[str] = Field(default_factory=list)
+    # Optional provenance fields distinguishing external/MCP evidence from local notes.
+    source_type: SourceType = "local"
+    uri: str | None = None
+    server_name: str | None = None
+    tool_name: str | None = None
+    retrieved_at: str | None = None
+    untrusted: bool = True
 
 
 class Hit(Schema):
@@ -27,6 +37,35 @@ class Hit(Schema):
     dense_rank: int | None = None
     bm25_rank: int | None = None
     rerank_score: float | None = None
+
+
+class RouteDecisionOutput(Schema):
+    """Structured output schema returned by the DeepSeek retrieval-policy router."""
+
+    strategy: RetrievalStrategy
+    confidence: float = Field(ge=0.0, le=1.0)
+    reason: str = Field(default="", max_length=600)
+    needs_external_evidence: bool = False
+
+
+class PolicyDecision(Schema):
+    """Normalized retrieval-policy decision recorded in traces and answers."""
+
+    strategy: RetrievalStrategy
+    confidence: float = Field(ge=0.0, le=1.0)
+    reason: str = ""
+    needs_external_evidence: bool = False
+    source: Literal["prism", "deepseek", "fallback", "override"] = "deepseek"
+    probabilities: dict[str, float] = Field(default_factory=dict)
+    fallback_used: bool = False
+    fallback_reason: str | None = None
+
+
+class DirectAnswer(Schema):
+    """Ungrounded general-knowledge response returned only when explicitly allowed."""
+
+    answer: str = Field(min_length=1, max_length=6000)
+    caveats: list[str] = Field(default_factory=list, max_length=6)
 
 
 class Step(Schema):
@@ -115,11 +154,30 @@ class StepResult(Schema):
 
 class Answer(Schema):
     question: str
-    status: Literal["answered", "partial", "insufficient_evidence", "error"]
+    status: Literal["answered", "partial", "insufficient_evidence", "direct", "error"]
+    strategy: (
+        Literal[
+            "direct",
+            "single_hop",
+            "multi_hop",
+            "baseline",
+            "dense",
+            "bm25",
+            "hybrid",
+            "rerank",
+            "full",
+        ]
+        | None
+    ) = None
+    direct_answer: str | None = None
     claims: list[Claim] = Field(default_factory=list)
     evidence: list[Passage] = Field(default_factory=list)
     missing: list[str] = Field(default_factory=list)
     plan: Plan | None = None
     steps: list[StepResult] = Field(default_factory=list)
+    policy_decision: dict | None = None
+    mcp_calls: list[dict] = Field(default_factory=list)
+    trace: list[dict] = Field(default_factory=list)
+    model_info: dict = Field(default_factory=dict)
     usage: dict = Field(default_factory=dict)
     error: str | None = None
