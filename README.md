@@ -33,7 +33,7 @@ flowchart TD
 | Structured Outputs & Tools | `pydantic-ai-slim[google,openai]` + `pydantic` v2 | Typed schemas, unified `RunUsage`, retries, and `WrapperModel` rate-limit gating |
 | Generation Provider | Google Gemini API (`gemini-3.5-flash-lite`, fallback `gemma-4-26b-a4b-it`) | Fast synthesis with `PromptedOutput` avoiding server-side schema-state limits |
 | Reasoning Provider | Sarvam Token Factory V2 (`deepseekv4.1-flash-1017` at `https://api.sarvam.ai/v2`) | Planning, assessment, semantic verification, coverage, routing fallback, optional judge |
-| Routing Model (optional) | Sarvam Decisions API (`sarvam-prism` via direct `httpx`) | Sub-500ms calibrated typed strategy selection (`POST /v2/systemone`) |
+| Routing Model (optional) | Sarvam Decisions API (`sarvam-prism` via direct `httpx`) | Sub-500ms typed strategy selection (`POST /v2/systemone`) |
 | Dense Vectors | Local Qdrant + `sentence-transformers/all-MiniLM-L6-v2` (CPU) | Persistent, versioned manifest with atomic updates and staleness detection |
 | Sparse Retrieval | `rank-bm25` (`BM25Okapi`) | Identifier-preserving tokenization with tiny-corpus IDF floor |
 | Reranking | `cross-encoder/ms-marco-MiniLM-L6-v2` (CPU) | Query/passage pair scoring with explicit context bounds |

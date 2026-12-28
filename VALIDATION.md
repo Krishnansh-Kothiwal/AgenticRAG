@@ -1,5 +1,7 @@
 # Validation record
 
+## Historical Baseline (v1, 2026-12-07)
+
 Executed on 2026-12-07 using Python 3.12.16 on Linux, CPU inference.
 
 ## Executed checks
@@ -26,12 +28,18 @@ The 18 questions with source labels contribute to retrieval metrics; three unans
 
 Raw records are in evals/results/retrieval-evaluation.json. Tests use scripted reasoning outputs to exercise failure handling, plus Pydantic AI FunctionModel and actual Google SDK HTTP mocks. Such mocks verify software behavior, not Gemini reasoning quality.
 
-## Not executed
+## Not executed (v1 baseline)
 
-**No live Gemini API answer run or paid answer-level benchmark was performed because no Gemini API key was configured in this workspace.** Planner quality, semantic support checking, real quota behavior, and end-to-end answer quality therefore remain to be evaluated with your key. The runnable command is:
+**No live Gemini API answer run or paid answer-level benchmark was performed in the 2026-12-07 v1 baseline because no Gemini API key was configured at that time.**
 
-```bash
-uv run rag evaluate --answers --modes grep dense hybrid rerank full --output runs/answer-evaluation.json
-```
+---
+
+## Subsequent Live Experiments (v2, 2026-12-27)
+
+Executed on 2026-12-27 on Windows (Python 3.12.16, CPU inference) with live `gemini-3.5-flash-lite` (Google Gemini API), `deepseekv4.1-flash-1017` (Sarvam Token Factory V2), and `sarvam-prism` (Sarvam Decisions API) against the 991-document HotpotQA Dev Distractor subset (`datasets/hotpotqa/corpus_100/`), with per-question `allowed_files` filtering:
+
+- **100-question adaptive benchmark (`runs/benchmarks/hotpotqa_100_adaptive.json`):** `answered`: 50, `partial`: 41, `insufficient_evidence`: 5, `error`: 4; `required_span_recall@6`: `0.8575`; `mrr@6`: `0.9450`; `citation_integrity_rate`: `1.0000`; normalized `expected_answer` contained in `70/91` answered/partial outputs; total estimated cost `$0.7315`.
+- **20-question verified evidence ledger experiment (`runs/benchmarks/hotpotqa_20_handoff_after.json`):** on the 20 `recall@6=1.0` unused-gold cases, all-gold-docs-used improved from `0/20` (`16/40` docs) to `6/20` (`23/40` docs), `answered` improved from `8` to `10`.
+- **12-question concise-synthesis & token-budget experiment (`runs/benchmarks/hotpotqa_12_after_fix.json`):** on the 12 non-`answered` questions from the 20-question subset, with `DEEPSEEK_MAX_TOKENS=8192` and direct-answer synthesis prompting, factually correct answers improved from `7/12` to `9/12` and `answered` improved from `0/12` to `3/12` (`$0.0998` total cost).
 
 The application deliberately returns an operational error on provider or budget failures, and rejects unverified final claims. Semantic verification and coverage checks are model judgments, not formal proofs. Source/hash/quote checks and arithmetic execution are deterministic.
